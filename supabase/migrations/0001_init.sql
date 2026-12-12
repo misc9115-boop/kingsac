@@ -26,14 +26,17 @@ create table public.games (
   time_class text not null check (time_class in ('blitz', 'rapid', 'daily')),
   time_control text not null,
   end_time timestamptz not null,
+  rated boolean not null default true,
   my_color text not null check (my_color in ('white', 'black')),
   my_rating integer,
+  opp_name text not null,
   opp_rating integer,
   result text not null check (result in ('win', 'draw', 'loss')),
-  termination text,
+  termination text not null,
   eco text,
   opening_name text,
   pgn text not null,
+  move_count integer not null default 0,
   analyzed_at timestamptz,
   engine_version text,
   depth integer,
@@ -130,14 +133,13 @@ create table public.drill_reviews (
 );
 
 -- ---------------------------------------------------------------------------
--- sync_state: import progress per time control
+-- sync_state: import progress, one row per user
+-- done_months lists closed archive months ("YYYY/MM") already imported.
 -- ---------------------------------------------------------------------------
 create table public.sync_state (
-  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
-  time_class text not null check (time_class in ('blitz', 'rapid', 'daily')),
-  last_archive_month text,
-  last_synced_at timestamptz,
-  primary key (user_id, time_class)
+  user_id uuid primary key default auth.uid() references auth.users (id) on delete cascade,
+  done_months text[] not null default '{}',
+  last_synced_at timestamptz
 );
 
 -- ---------------------------------------------------------------------------

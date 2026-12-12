@@ -1,0 +1,146 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router'
+import { createChessComClient, type ChessComClient } from '../chesscom/client'
+import { useStore } from '../data/context'
+import { TIME_CLASSES, type SyncState, type TimeClass } from '../data/types'
+import type { Settings } from '../lib/settings'
+import { importGames, type ImportEvent } from '../sync/importGames'
+
+const LABEL: Record<TimeClass, string> = { blitz: 'Blitz', rapid: 'Rapid', daily: 'Daily' }
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+export function SyncPage({ client: injectedClient }: { client?: ChessComClient }) {
+  const store = useStore()
+  const [settings, setSettings] = useState<Settings | null | undefined>(undefined)
+  const [counts, setCounts] = useState<Record<TimeClass, number> | null>(null)
+  const [syncState, setSyncState] = useState<SyncState | null>(null)
+  const [running, setRunning] = useState(false)
+  const [log, setLog] = useState<string[]>([])
+  const [error, setError] = useState<string | null>(null)
+
+  const addLog = useCallback((line: string) => setLog((lines) => [...lines, line]), [])
+  const client = useMemo(
+    () =>
+      injectedClient ??
+      createChessComClient({
+        onWait: (ms, reason) => addLog(`${reason}; waiting ${Math.round(ms / 1000)} seconds…`),
+      }),
+    [injectedClient, addLog],
+  )
+
+  const load = useCallback(
+    () =>
+      Promise.all([
+        store.getSettings(),
+        store.getSyncState(),
+        ...TIME_CLASSES.map((tc) => store.countGames(tc)),
+      ]).then(([s, state, ...perClass]) => {
+        setSettings(s as Settings | null)
+        setSyncState(state as SyncState)
+        const n = perClass as number[]
+        setCounts({ blitz: n[0], rapid: n[1], daily: n[2] })
+      }),
+    [store],
+  )
+
+  useEffect(() => {
+    load().catch((e: unknown) => setError(messageOf(e)))
+  }, [load])
+
+  async function run() {
+    if (!settings?.chesscomUsername) return
+    setRunning(true)
+    setError(null)
+    setLog([])
+    let skipped = 0
+    const onEvent = (event: ImportEvent) => {
+      if (event.type === 'archives') {
+        addLog(`Found ${event.months} months of games on chess.com.`)
+      } else if (event.type === 'month') {
+        if (event.skipped) skipped++
+        else addLog(`${event.month}: ${event.games} games, ${event.added} new`)
+      } else {
+        if (skipped > 0) addLog(`Skipped ${skipped} months already imported.`)
+        const total = TIME_CLASSES.reduce((sum, tc) => sum + event.added[tc], 0)
+        const parts = TIME_CLASSES.map((tc) => `${LABEL[tc]} ${event.added[tc]}`).join(', ')
+        addLog(`Done: ${total} new games (${parts}).`)
+        if (!event.reachedTarget) {
+          addLog('chess.com has fewer older games than the target for some time controls.')
+        }
+      }
+    }
+    try {
+      await importGames({
+        client,
+        store,
+        username: settings.chesscomUsername,
+        perControl: settings.gamesPerControl,
+        onEvent,
+      })
+    } catch (e) {
+      setError(messageOf(e))
+    } finally {
+      setRunning(false)
+      await load().catch(() => {})
+    }
+  }
+
+  if (settings === undefined) return <p className="status">Loading…</p>
+
+  return (
+    <section>
+      <h1>Sync</h1>
+
+      {!settings?.chesscomUsername ? (
+        <div className="card">
+          <p>
+            Add your chess.com username in <Link to="/settings">Settings</Link> first.
+          </p>
+        </div>
+      ) : (
+        <div className="card stack">
+          <p>
+            Imports the newest {settings.gamesPerControl} Blitz, Rapid and Daily games of{' '}
+            <strong>{settings.chesscomUsername}</strong>. Bullet and variants are skipped.
+          </p>
+          {counts && (
+            <ul className="stats" aria-label="Stored games">
+              {TIME_CLASSES.map((tc) => (
+                <li key={tc}>
+                  <span className="stat-value">{counts[tc]}</span>
+                  <span className="stat-label">{LABEL[tc]}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="muted small">
+            {syncState?.lastSyncedAt
+              ? `Last synced ${new Date(syncState.lastSyncedAt).toLocaleString()}`
+              : 'Not synced yet.'}{' '}
+            The first sync goes back through older months and can take a minute or two.
+          </p>
+          <button type="button" onClick={() => void run()} disabled={running}>
+            {running ? 'Syncing…' : 'Sync games'}
+          </button>
+          {error && (
+            <p role="alert" className="error">
+              {error}
+            </p>
+          )}
+          {log.length > 0 && (
+            <ol className="log" aria-label="Sync progress">
+              {log.map((line, i) => (
+                <li key={i}>{line}</li>
+              ))}
+            </ol>
+          )}
+        </div>
+      )}
+
+      <p className="muted small">Engine analysis of imported games arrives in phase 3.</p>
+    </section>
+  )
+}

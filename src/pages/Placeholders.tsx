@@ -21,24 +21,6 @@ export function Dashboard() {
   )
 }
 
-export function Sync() {
-  return (
-    <ComingSoon title="Sync and analyze" phase={2}>
-      Fetch your latest Blitz, Rapid and Daily games from chess.com and analyze them with
-      Stockfish. Best run on a laptop.
-    </ComingSoon>
-  )
-}
-
-export function Games() {
-  return (
-    <ComingSoon title="Games" phase={4}>
-      Review each game on a board with an evaluation graph, your mistakes marked and the
-      better move explained.
-    </ComingSoon>
-  )
-}
-
 export function Openings() {
   return (
     <ComingSoon title="Openings" phase={5}>

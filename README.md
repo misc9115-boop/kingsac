@@ -6,7 +6,7 @@ into practice.
 
 - Stack: React + Vite + TypeScript, Supabase (database and login), Cloudflare Pages (hosting).
 - Cost: $0, on free plans.
-- Status: phase 1 of 7 (foundation: login, database, hosting, screen placeholders).
+- Status: phase 2 of 7 (game import from chess.com done; engine analysis next).
 
 ## Two modes
 
@@ -73,6 +73,18 @@ npm run dev                  # local mode, no accounts needed
 | `npm test` | Run the unit tests |
 | `npm run build` | Type-check and build to `dist/` |
 | `npm run lint` | Lint with oxlint |
+| `CHESSCOM_LIVE_USER=<name> npx vitest run src/sync/importGames.live.test.ts` | Optional: a real import against chess.com (about 2 minutes for a full history) |
+
+## chess.com import notes
+
+- The app calls chess.com's public API straight from the browser (it allows that), one
+  request at a time, 3 seconds apart. Closed months are imported once and never fetched
+  again.
+- chess.com blocks traffic that looks too heavy, or automated. A block reaches the browser
+  as a failed request, so the app waits 30 then 60 seconds and retries; anything already
+  imported is kept.
+- Bullet games and variants are skipped. All imported Blitz, Rapid and Daily games are kept;
+  analysis (phase 3) works on the newest N per time control.
 
 ## Layout
 

@@ -3,7 +3,9 @@ import { RequireAuth } from './auth/RequireAuth'
 import { Layout } from './components/Layout'
 import { Login } from './pages/Login'
 import { SettingsPage } from './pages/SettingsPage'
-import { Dashboard, Games, Openings, Practice, Progress, Sync } from './pages/Placeholders'
+import { Dashboard, Openings, Practice, Progress } from './pages/Placeholders'
+import { SyncPage } from './pages/SyncPage'
+import { GamesPage } from './pages/GamesPage'
 
 export const routes: RouteObject[] = [
   { path: '/login', element: <Login /> },
@@ -14,8 +16,8 @@ export const routes: RouteObject[] = [
         element: <Layout />,
         children: [
           { index: true, element: <Dashboard /> },
-          { path: 'sync', element: <Sync /> },
-          { path: 'games', element: <Games /> },
+          { path: 'sync', element: <SyncPage /> },
+          { path: 'games', element: <GamesPage /> },
           { path: 'openings', element: <Openings /> },
           { path: 'practice', element: <Practice /> },
           { path: 'progress', element: <Progress /> },

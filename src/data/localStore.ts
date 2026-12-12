@@ -1,20 +1,33 @@
 import Dexie, { type EntityTable } from 'dexie'
 import type { Settings } from '../lib/settings'
 import type { DataStore } from './store'
+import type { GameRecord, SyncState } from './types'
 
 interface SettingsRow extends Settings {
   id: 'me'
   updatedAt: string
 }
 
-// The browser's IndexedDB, through Dexie. Later phases add tables with
-// new this.version(n).stores({...}) calls; existing data is kept.
+interface SyncStateRow extends SyncState {
+  id: 'me'
+}
+
+const EMPTY_SYNC_STATE: SyncState = { doneMonths: [], lastSyncedAt: null }
+
+// The browser's IndexedDB, through Dexie. New tables or indexes go in a new
+// this.version(n).stores({...}) call; existing data is kept.
 export class LocalDb extends Dexie {
   settings!: EntityTable<SettingsRow, 'id'>
+  games!: EntityTable<GameRecord, 'url'>
+  syncState!: EntityTable<SyncStateRow, 'id'>
 
   constructor(name = 'kingsac') {
     super(name)
     this.version(1).stores({ settings: 'id' })
+    this.version(2).stores({
+      games: 'url, endTime, [timeClass+endTime]',
+      syncState: 'id',
+    })
   }
 }
 
@@ -25,8 +38,45 @@ export function createLocalStore(db: LocalDb = new LocalDb()): DataStore {
       if (!row) return null
       return { chesscomUsername: row.chesscomUsername, gamesPerControl: row.gamesPerControl }
     },
+
     async saveSettings(settings) {
       await db.settings.put({ id: 'me', ...settings, updatedAt: new Date().toISOString() })
+    },
+
+    async addGames(games) {
+      if (games.length === 0) return 0
+      return db.transaction('rw', db.games, async () => {
+        const existing = await db.games.bulkGet(games.map((g) => g.url))
+        const fresh = games.filter((_, i) => existing[i] === undefined)
+        await db.games.bulkAdd(fresh)
+        return fresh.length
+      })
+    },
+
+    async listGames({ timeClass, limit = 100, offset = 0 } = {}) {
+      const query = timeClass
+        ? db.games
+            .where('[timeClass+endTime]')
+            .between([timeClass, Dexie.minKey], [timeClass, Dexie.maxKey])
+            .reverse()
+        : db.games.orderBy('endTime').reverse()
+      return query.offset(offset).limit(limit).toArray()
+    },
+
+    async countGames(timeClass, since) {
+      return db.games
+        .where('[timeClass+endTime]')
+        .between([timeClass, since ?? Dexie.minKey], [timeClass, Dexie.maxKey])
+        .count()
+    },
+
+    async getSyncState() {
+      const row = await db.syncState.get('me')
+      return row ? { doneMonths: row.doneMonths, lastSyncedAt: row.lastSyncedAt } : EMPTY_SYNC_STATE
+    },
+
+    async saveSyncState(state) {
+      await db.syncState.put({ id: 'me', ...state })
     },
   }
 }

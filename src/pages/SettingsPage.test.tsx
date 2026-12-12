@@ -5,6 +5,7 @@ import { AuthContext, type AuthState } from '../auth/context'
 import { StoreContext } from '../data/context'
 import type { DataStore } from '../data/store'
 import { SettingsPage } from './SettingsPage'
+import { fakeStore } from '../test/fakes'
 
 const localAuth: AuthState = {
   mode: 'local',
@@ -14,7 +15,8 @@ const localAuth: AuthState = {
   signOut: async () => {},
 }
 
-function renderWith(store: DataStore) {
+function renderWith(overrides: Partial<DataStore>) {
+  const store = fakeStore(overrides)
   render(
     <AuthContext.Provider value={localAuth}>
       <StoreContext.Provider value={store}>
