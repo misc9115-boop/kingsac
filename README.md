@@ -8,7 +8,18 @@ into practice.
 - Cost: $0, on free plans.
 - Status: phase 1 of 7 (foundation: login, database, hosting, screen placeholders).
 
-## One-time setup
+## Two modes
+
+| Mode | When | Login | Data |
+| --- | --- | --- | --- |
+| Local | No Supabase settings (the default) | None | This browser's IndexedDB |
+| Cloud | `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` are set | Email and password | Supabase, readable from any device |
+
+Local mode needs no accounts: clone, `npm install`, `npm run dev`. All screens read and
+write through one data interface (`src/data/store.ts`), with a local implementation and a
+Supabase implementation, so switching to cloud mode later needs no screen changes.
+
+## Cloud setup (only when hosting)
 
 ### 1. Supabase (database and login)
 
@@ -52,8 +63,8 @@ Node 22 is pinned in `.nvmrc`. Cloudflare Pages serves `index.html` for app rout
 
 ```bash
 npm install
-cp .env.example .env.local   # then fill in the two values
-npm run dev
+npm run dev                  # local mode, no accounts needed
+# For cloud mode: cp .env.example .env.local and fill in the two values
 ```
 
 | Command | What it does |
@@ -68,7 +79,9 @@ npm run dev
 ```
 src/
   auth/          login state, route guard
+  bootstrap/     local-mode and cloud-mode wiring
   components/    app shell (top bar, tab bar)
+  data/          data interface, IndexedDB and Supabase implementations
   lib/           Supabase client, env checks, settings validation
   pages/         one file per screen
 supabase/

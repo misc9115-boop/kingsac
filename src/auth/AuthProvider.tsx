@@ -3,6 +3,7 @@ import type { Session } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 import { AuthContext, type AuthState } from './context'
 
+// Cloud mode only: login state from Supabase Auth.
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(true)
@@ -26,8 +27,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AuthState>(
     () => ({
-      session,
-      loading,
+      mode: 'cloud',
+      status: loading ? 'loading' : session ? 'signedIn' : 'signedOut',
+      email: session?.user.email ?? null,
       async signIn(email, password) {
         const { error } = await supabase.auth.signInWithPassword({ email, password })
         return { error: error ? error.message : null }

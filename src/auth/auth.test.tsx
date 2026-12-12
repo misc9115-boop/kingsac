@@ -1,18 +1,16 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import type { Session } from '@supabase/supabase-js'
 import { describe, expect, it, vi } from 'vitest'
 import { AuthContext, type AuthState } from './context'
 import { RequireAuth } from './RequireAuth'
 import { Login } from '../pages/Login'
 
-const fakeSession = { user: { id: 'u1', email: 'me@example.com' } } as unknown as Session
-
 function renderAt(path: string, auth: Partial<AuthState>) {
   const value: AuthState = {
-    session: null,
-    loading: false,
+    mode: 'cloud',
+    status: 'signedOut',
+    email: null,
     signIn: vi.fn(async () => ({ error: null })),
     signOut: vi.fn(async () => {}),
     ...auth,
@@ -37,18 +35,23 @@ function renderAt(path: string, auth: Partial<AuthState>) {
 
 describe('RequireAuth', () => {
   it('sends a signed-out visitor to the login page', () => {
-    renderAt('/', { session: null })
+    renderAt('/', { status: 'signedOut' })
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
     expect(screen.queryByText('Private home')).not.toBeInTheDocument()
   })
 
   it('shows the page to a signed-in user', () => {
-    renderAt('/', { session: fakeSession })
+    renderAt('/', { status: 'signedIn' })
+    expect(screen.getByText('Private home')).toBeInTheDocument()
+  })
+
+  it('lets everyone in during local mode', () => {
+    renderAt('/', { mode: 'local', status: 'signedIn' })
     expect(screen.getByText('Private home')).toBeInTheDocument()
   })
 
   it('waits while the session is still loading', () => {
-    renderAt('/', { loading: true })
+    renderAt('/', { status: 'loading' })
     expect(screen.getByText('Loading…')).toBeInTheDocument()
   })
 })
@@ -73,7 +76,7 @@ describe('Login', () => {
   })
 
   it('skips the form when already signed in', () => {
-    renderAt('/login', { session: fakeSession })
+    renderAt('/login', { status: 'signedIn' })
     expect(screen.getByText('Private home')).toBeInTheDocument()
   })
 })

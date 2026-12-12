@@ -11,7 +11,7 @@ const NAV = [
 ]
 
 export function Layout() {
-  const { signOut } = useAuth()
+  const { mode, signOut } = useAuth()
 
   return (
     <div className="shell">
@@ -21,9 +21,15 @@ export function Layout() {
         </NavLink>
         <div className="topbar-actions">
           <NavLink to="/settings">Settings</NavLink>
-          <button type="button" className="link-button" onClick={() => void signOut()}>
-            Sign out
-          </button>
+          {mode === 'cloud' ? (
+            <button type="button" className="link-button" onClick={() => void signOut()}>
+              Sign out
+            </button>
+          ) : (
+            <span className="badge" title="No login; data is kept in this browser">
+              Local
+            </span>
+          )}
         </div>
       </header>
       <main className="content">

@@ -3,7 +3,7 @@ import { Navigate, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../auth/context'
 
 export function Login() {
-  const { session, signIn } = useAuth()
+  const { status, signIn } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const from = (location.state as { from?: string } | null)?.from ?? '/'
@@ -13,7 +13,7 @@ export function Login() {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  if (session) return <Navigate to={from} replace />
+  if (status === 'signedIn') return <Navigate to={from} replace />
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()

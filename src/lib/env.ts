@@ -11,3 +11,9 @@ export function missingEnvVars(): string[] {
   if (!env.supabaseKey) missing.push('VITE_SUPABASE_PUBLISHABLE_KEY')
   return missing
 }
+
+// Cloud mode (Supabase login + database) when both settings are present;
+// otherwise local mode: no login, data kept in this browser.
+export function isCloudMode(): boolean {
+  return missingEnvVars().length === 0
+}

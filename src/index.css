@@ -246,3 +246,13 @@ button:disabled {
     padding-bottom: 2rem;
   }
 }
+
+.badge {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  align-self: center;
+}

@@ -1,13 +1,13 @@
+import type { ComponentType, ReactNode } from 'react'
 import { createBrowserRouter, RouterProvider } from 'react-router'
-import { AuthProvider } from './auth/AuthProvider'
 import { routes } from './routes'
 
 const router = createBrowserRouter(routes)
 
-export default function App() {
+export default function App({ Providers }: { Providers: ComponentType<{ children: ReactNode }> }) {
   return (
-    <AuthProvider>
+    <Providers>
       <RouterProvider router={router} />
-    </AuthProvider>
+    </Providers>
   )
 }

@@ -3,11 +3,14 @@ import { useAuth } from './context'
 
 // Wraps every screen except /login. Signed-out visitors are sent to /login,
 // which returns them to the page they asked for after signing in.
+// In local mode the user always counts as signed in.
 export function RequireAuth() {
-  const { session, loading } = useAuth()
+  const { status } = useAuth()
   const location = useLocation()
 
-  if (loading) return <p className="status">Loading…</p>
-  if (!session) return <Navigate to="/login" replace state={{ from: location.pathname }} />
+  if (status === 'loading') return <p className="status">Loading…</p>
+  if (status === 'signedOut') {
+    return <Navigate to="/login" replace state={{ from: location.pathname }} />
+  }
   return <Outlet />
 }

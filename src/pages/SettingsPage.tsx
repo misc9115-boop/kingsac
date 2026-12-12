@@ -1,12 +1,17 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/context'
+import { useStore } from '../data/context'
 import { DEFAULT_GAMES_PER_CONTROL, MAX_GAMES_PER_CONTROL, validateSettings } from '../lib/settings'
 
 type Status = { kind: 'idle' } | { kind: 'saved' } | { kind: 'error'; message: string }
 
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
 export function SettingsPage() {
-  const { session } = useAuth()
+  const { mode, email } = useAuth()
+  const store = useStore()
   const [username, setUsername] = useState('')
   const [count, setCount] = useState(String(DEFAULT_GAMES_PER_CONTROL))
   const [loading, setLoading] = useState(true)
@@ -15,23 +20,23 @@ export function SettingsPage() {
 
   useEffect(() => {
     let active = true
-    supabase
-      .from('settings')
-      .select('chesscom_username, games_per_control')
-      .maybeSingle()
-      .then(({ data, error }) => {
-        if (!active) return
-        if (error) setStatus({ kind: 'error', message: error.message })
-        if (data) {
-          setUsername(data.chesscom_username ?? '')
-          setCount(String(data.games_per_control))
-        }
-        setLoading(false)
+    store
+      .getSettings()
+      .then((settings) => {
+        if (!active || !settings) return
+        setUsername(settings.chesscomUsername)
+        setCount(String(settings.gamesPerControl))
+      })
+      .catch((error: unknown) => {
+        if (active) setStatus({ kind: 'error', message: messageOf(error) })
+      })
+      .finally(() => {
+        if (active) setLoading(false)
       })
     return () => {
       active = false
     }
-  }, [])
+  }, [store])
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
@@ -41,14 +46,14 @@ export function SettingsPage() {
       return
     }
     setSaving(true)
-    const { error } = await supabase.from('settings').upsert({
-      user_id: session?.user.id,
-      chesscom_username: checked.value.chesscomUsername,
-      games_per_control: checked.value.gamesPerControl,
-      updated_at: new Date().toISOString(),
-    })
-    setSaving(false)
-    setStatus(error ? { kind: 'error', message: error.message } : { kind: 'saved' })
+    try {
+      await store.saveSettings(checked.value)
+      setStatus({ kind: 'saved' })
+    } catch (error) {
+      setStatus({ kind: 'error', message: messageOf(error) })
+    } finally {
+      setSaving(false)
+    }
   }
 
   if (loading) return <p className="status">Loading…</p>
@@ -88,7 +93,11 @@ export function SettingsPage() {
           {saving ? 'Saving…' : 'Save'}
         </button>
       </form>
-      <p className="muted small">Signed in as {session?.user.email}</p>
+      <p className="muted small">
+        {mode === 'cloud'
+          ? `Signed in as ${email ?? 'unknown'}. Data is stored in Supabase.`
+          : 'Local mode: no login, and data is stored in this browser only.'}
+      </p>
     </section>
   )
 }
