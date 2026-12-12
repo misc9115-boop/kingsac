@@ -29,6 +29,11 @@ function GameRow({ game }: { game: GameRecord }) {
           {game.oppRating !== null && <span className="muted"> ({game.oppRating})</span>}
         </div>
         <div className="muted small">{game.openingName ?? game.eco ?? 'Unknown opening'}</div>
+        {game.analyzedAt && (
+          <div className="small">
+            {game.accuracy != null ? `Accuracy ${Math.round(game.accuracy)}%` : 'Analysed'}
+          </div>
+        )}
       </div>
       <div className="game-meta small">
         <div>{formatDate(game.endTime)}</div>

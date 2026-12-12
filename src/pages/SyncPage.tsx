@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { createChessComClient, type ChessComClient } from '../chesscom/client'
+import { AnalysisPanel, type RunningEngine } from '../components/AnalysisPanel'
 import { useStore } from '../data/context'
 import { TIME_CLASSES, type SyncState, type TimeClass } from '../data/types'
 import type { Settings } from '../lib/settings'
@@ -12,7 +13,13 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-export function SyncPage({ client: injectedClient }: { client?: ChessComClient }) {
+export function SyncPage({
+  client: injectedClient,
+  startEngine,
+}: {
+  client?: ChessComClient
+  startEngine?: () => Promise<RunningEngine>
+}) {
   const store = useStore()
   const [settings, setSettings] = useState<Settings | null | undefined>(undefined)
   const [counts, setCounts] = useState<Record<TimeClass, number> | null>(null)
@@ -140,7 +147,13 @@ export function SyncPage({ client: injectedClient }: { client?: ChessComClient }
         </div>
       )}
 
-      <p className="muted small">Engine analysis of imported games arrives in phase 3.</p>
+      {settings?.chesscomUsername && counts && (
+        <AnalysisPanel
+          perControl={settings.gamesPerControl}
+          reloadKey={`${syncState?.lastSyncedAt}-${counts.blitz}-${counts.rapid}-${counts.daily}`}
+          startEngine={startEngine}
+        />
+      )}
     </section>
   )
 }

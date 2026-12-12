@@ -5,6 +5,7 @@ export interface ParsedMove {
   ply: number // 1 = White's first move
   color: Color
   san: string
+  uci: string // e.g. "e2e4", "e7e8q"
   fenBefore: string
   fenAfter: string
   clockMs: number | null // time left on the mover's clock after the move
@@ -43,6 +44,7 @@ export function parseGamePgn(pgn: string): ParsedGame {
     ply: index + 1,
     color: (move.color === 'w' ? 'white' : 'black') as Color,
     san: move.san,
+    uci: move.lan,
     fenBefore: move.before,
     fenAfter: move.after,
     clockMs: clocksFit ? clocks[index] : null,

@@ -27,3 +27,6 @@ dist-ssr
 .env
 .env.*
 !.env.example
+
+# Copied from node_modules by scripts/copy-stockfish.mjs
+public/stockfish/

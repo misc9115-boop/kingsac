@@ -1,7 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie'
 import type { Settings } from '../lib/settings'
 import type { DataStore } from './store'
-import type { GameRecord, SyncState } from './types'
+import type { GameAnalysis, GameRecord, MoveRecord, SyncState } from './types'
 
 interface SettingsRow extends Settings {
   id: 'me'
@@ -20,6 +20,8 @@ export class LocalDb extends Dexie {
   settings!: EntityTable<SettingsRow, 'id'>
   games!: EntityTable<GameRecord, 'url'>
   syncState!: EntityTable<SyncStateRow, 'id'>
+  analyses!: EntityTable<GameAnalysis, 'gameUrl'>
+  moves!: Dexie.Table<MoveRecord, [string, number]>
 
   constructor(name = 'kingsac') {
     super(name)
@@ -27,6 +29,10 @@ export class LocalDb extends Dexie {
     this.version(2).stores({
       games: 'url, endTime, [timeClass+endTime]',
       syncState: 'id',
+    })
+    this.version(3).stores({
+      analyses: 'gameUrl',
+      moves: '[gameUrl+ply], gameUrl, label',
     })
   }
 }
@@ -68,6 +74,30 @@ export function createLocalStore(db: LocalDb = new LocalDb()): DataStore {
         .where('[timeClass+endTime]')
         .between([timeClass, since ?? Dexie.minKey], [timeClass, Dexie.maxKey])
         .count()
+    },
+
+    async saveAnalysis(analysis, moves) {
+      await db.transaction('rw', db.games, db.analyses, db.moves, async () => {
+        await db.moves.where('gameUrl').equals(analysis.gameUrl).delete()
+        await db.moves.bulkPut(moves)
+        await db.analyses.put(analysis)
+        await db.games.update(analysis.gameUrl, {
+          analyzedAt: analysis.analyzedAt,
+          accuracy: analysis.accuracy,
+        })
+      })
+    },
+
+    async getAnalysis(gameUrl) {
+      const analysis = await db.analyses.get(gameUrl)
+      if (!analysis) return null
+      const moves = await db.moves.where('[gameUrl+ply]').between([gameUrl, Dexie.minKey], [gameUrl, Dexie.maxKey]).toArray()
+      return { analysis, moves }
+    },
+
+    async listMoves({ labels } = {}) {
+      if (labels) return db.moves.where('label').anyOf(labels).toArray()
+      return db.moves.toArray()
     },
 
     async getSyncState() {

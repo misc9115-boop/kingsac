@@ -6,7 +6,7 @@ into practice.
 
 - Stack: React + Vite + TypeScript, Supabase (database and login), Cloudflare Pages (hosting).
 - Cost: $0, on free plans.
-- Status: phase 2 of 7 (game import from chess.com done; engine analysis next).
+- Status: phase 3 of 7 (game import and engine analysis done; game review next).
 
 ## Two modes
 
@@ -25,9 +25,10 @@ Supabase implementation, so switching to cloud mode later needs no screen change
 
 1. Create a new project in the Supabase dashboard. Save the database password in a
    password manager; the app does not need it.
-2. Open **SQL Editor**, start a new query, paste the whole of
-   [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql) and run it.
-   It creates the tables and locks every one of them to its owner (Row Level Security).
+2. Open **SQL Editor** and run each file in [`supabase/migrations`](supabase/migrations)
+   in order (`0001_init.sql`, then `0002_analysis.sql`, ...): start a new query, paste the
+   whole file, run it. They create the tables and lock every one of them to its owner
+   (Row Level Security).
 3. Create your login: in **Authentication**, go to **Users** and add a user with your
    email and a strong password. Mark the user as confirmed (auto-confirm) if asked.
 4. Turn off sign-ups: in the Authentication settings, switch off **Allow new users to
@@ -84,7 +85,22 @@ npm run dev                  # local mode, no accounts needed
   as a failed request, so the app waits 30 then 60 seconds and retries; anything already
   imported is kept.
 - Bullet games and variants are skipped. All imported Blitz, Rapid and Daily games are kept;
-  analysis (phase 3) works on the newest N per time control.
+  analysis works on the newest N per time control.
+
+## Engine analysis notes
+
+- Stockfish 19 Lite (single-threaded WASM, from the `stockfish` npm package) runs in a Web
+  Worker. `npm run dev`, `build` and `preview` first copy it into `public/stockfish/`
+  (git-ignored) with `npm run stockfish`. It needs no special server headers.
+- Each position is searched to a fixed depth (default 12). Timed in December 2026 on a
+  4-core cloud machine: depth 10 takes about 7.5 ms per position, 12 about 18 ms, 14 about
+  82 ms, 16 about 358 ms. In headless Chromium, 15 real games took 16-18 seconds at depth 12.
+- Win%, move labels and accuracy follow Lichess's published code: win% from a logistic
+  curve on centipawns (capped at ±1000, mate counts as ±1000); a move is an inaccuracy,
+  mistake or blunder when it drops the mover's win% by 5, 10 or 15 points; game accuracy
+  is Lichess's weighted-plus-harmonic mean. Game phases use Lichess's Divider rule.
+- Stockfish is GPL-3.0 (its licence ships with it as `COPYING.txt`), which is one reason
+  this repository is public.
 
 ## Layout
 
@@ -92,10 +108,15 @@ npm run dev                  # local mode, no accounts needed
 src/
   auth/          login state, route guard
   bootstrap/     local-mode and cloud-mode wiring
-  components/    app shell (top bar, tab bar)
+  analysis/      per-game analysis, win%, labels, phases, batch runner
+  chess/         PGN and clock parsing
+  chesscom/      chess.com API client and game conversion
+  components/    app shell (top bar, tab bar), analysis panel
+  engine/        UCI client and the Web Worker engine
   data/          data interface, IndexedDB and Supabase implementations
   lib/           Supabase client, env checks, settings validation
   pages/         one file per screen
+  sync/          game import
 supabase/
   migrations/    database schema and access rules
 ```

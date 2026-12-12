@@ -7,6 +7,7 @@ import { ChessComError } from '../chesscom/client'
 import { StoreContext } from '../data/context'
 import type { DataStore } from '../data/store'
 import { chessComGame, memoryStore } from '../test/fakes'
+import { fakeEngine } from '../test/fakeEngine'
 import { SyncPage } from './SyncPage'
 
 function renderSync(store: DataStore, client: ChessComClient) {
@@ -51,5 +52,46 @@ describe('SyncPage', () => {
     })
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Sync games' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('no player with that username')
+  })
+})
+
+describe('SyncPage: engine analysis', () => {
+  it('analyses imported games with the engine', async () => {
+    const store = memoryStore()
+    await store.saveSettings({ chesscomUsername: 'TestMe', gamesPerControl: 100 })
+    const engine = fakeEngine()
+    render(
+      <MemoryRouter>
+        <StoreContext.Provider value={store}>
+          <SyncPage client={oneMonth} startEngine={async () => engine} />
+        </StoreContext.Provider>
+      </MemoryRouter>,
+    )
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Sync games' }))
+    await user.click(await screen.findByRole('button', { name: 'Analyse 2 games' }))
+    expect(await screen.findByText('Done: analysed 2 games.')).toBeInTheDocument()
+    expect(screen.getByText(/games analysed/)).toHaveTextContent('2 of 2 games analysed.')
+    expect(engine.terminated).toBe(true)
+    expect(screen.queryByRole('button', { name: /Analyse/ })).not.toBeInTheDocument()
+  })
+
+  it('shows engine start-up failures', async () => {
+    const store = memoryStore()
+    await store.saveSettings({ chesscomUsername: 'TestMe', gamesPerControl: 100 })
+    render(
+      <MemoryRouter>
+        <StoreContext.Provider value={store}>
+          <SyncPage
+            client={oneMonth}
+            startEngine={() => Promise.reject(new Error('The chess engine failed to load.'))}
+          />
+        </StoreContext.Provider>
+      </MemoryRouter>,
+    )
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Sync games' }))
+    await user.click(await screen.findByRole('button', { name: 'Analyse 2 games' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('failed to load')
   })
 })

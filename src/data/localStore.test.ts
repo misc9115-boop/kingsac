@@ -97,3 +97,85 @@ describe('local store: games', () => {
     })
   })
 })
+
+describe('local store: analysis', () => {
+  const baseGame = {
+    timeClass: 'blitz' as const,
+    timeControl: '180',
+    endTime: '2026-12-12T00:00:00.000Z',
+    rated: true,
+    myColor: 'white' as const,
+    myRating: 500,
+    oppName: 'rival',
+    oppRating: 510,
+    result: 'win' as const,
+    termination: 'checkmated',
+    eco: null,
+    openingName: null,
+    pgn: '1. e4 *',
+    moveCount: 1,
+    analyzedAt: null,
+  }
+  const move = (gameUrl: string, ply: number, label: 'good' | 'blunder') => ({
+    gameUrl,
+    ply,
+    san: 'e4',
+    uci: 'e2e4',
+    fenBefore: 'start',
+    evalBefore: { cp: 20, mate: null },
+    evalAfter: { cp: 20, mate: null },
+    bestMove: 'e2e4',
+    bestLine: ['e4'],
+    winBefore: 52,
+    winAfter: 52,
+    cost: 0,
+    label,
+    phase: 'opening' as const,
+    clockLeftMs: null,
+    timeSpentMs: null,
+  })
+  const analysis = (gameUrl: string, accuracy: number) => ({
+    gameUrl,
+    engine: 'Stockfish 19 Lite WASM',
+    depth: 12,
+    analyzedAt: '2026-12-13T00:00:00.000Z',
+    evals: [{ cp: 20, mate: null }],
+    accuracy,
+  })
+
+  it('saves an analysis and marks the game analysed', async () => {
+    const store = freshStore()
+    await store.addGames([{ ...baseGame, url: 'g1' }])
+    await store.saveAnalysis(analysis('g1', 88), [move('g1', 3, 'blunder'), move('g1', 1, 'good')])
+    const saved = await store.getAnalysis('g1')
+    expect(saved?.analysis.accuracy).toBe(88)
+    expect(saved?.moves.map((m) => m.ply)).toEqual([1, 3])
+    const [game] = await store.listGames()
+    expect(game.analyzedAt).toBe('2026-12-13T00:00:00.000Z')
+    expect(game.accuracy).toBe(88)
+  })
+
+  it('replaces an earlier analysis of the same game', async () => {
+    const store = freshStore()
+    await store.addGames([{ ...baseGame, url: 'g1' }])
+    await store.saveAnalysis(analysis('g1', 50), [move('g1', 1, 'blunder'), move('g1', 3, 'blunder')])
+    await store.saveAnalysis(analysis('g1', 90), [move('g1', 1, 'good')])
+    const saved = await store.getAnalysis('g1')
+    expect(saved?.moves).toHaveLength(1)
+    expect(saved?.analysis.accuracy).toBe(90)
+  })
+
+  it('lists moves across games, optionally by label', async () => {
+    const store = freshStore()
+    await store.addGames([{ ...baseGame, url: 'g1' }, { ...baseGame, url: 'g2' }])
+    await store.saveAnalysis(analysis('g1', 80), [move('g1', 1, 'good'), move('g1', 3, 'blunder')])
+    await store.saveAnalysis(analysis('g2', 80), [move('g2', 1, 'blunder')])
+    expect(await store.listMoves()).toHaveLength(3)
+    const blunders = await store.listMoves({ labels: ['blunder'] })
+    expect(blunders.map((m) => `${m.gameUrl}:${m.ply}`).sort()).toEqual(['g1:3', 'g2:1'])
+  })
+
+  it('has no analysis for a game not analysed', async () => {
+    expect(await freshStore().getAnalysis('nope')).toBeNull()
+  })
+})
