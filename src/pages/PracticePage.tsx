@@ -19,6 +19,13 @@ import { isNew, review, sessionQueue } from '../practice/schedule'
 import { SLOT_TITLE, type PracticeItem, type Repertoire, type RepertoireLine, type RepertoireSlot } from '../practice/types'
 
 const ENGINE_DEPTH = 12
+
+// The session replaces the page; without this a long page on a phone would
+// leave you scrolled past the board.
+function toTop() {
+  document.documentElement.scrollTop = 0
+  document.body.scrollTop = 0
+}
 const pct = (x: number) => `${Math.round(x * 100)}%`
 
 // Lines up the stored practice items with the analysed games and the
@@ -48,16 +55,39 @@ function Counts({ items, kind }: { items: PracticeItem[]; kind: PracticeItem['ki
   )
 }
 
-function LineChooser({ slot, onAdd, exclude }: { slot: RepertoireSlot; onAdd: (line: RepertoireLine) => void; exclude: string[] }) {
+function LineChooser({
+  slot,
+  onAdd,
+  exclude,
+  onClose,
+}: {
+  slot: RepertoireSlot
+  onAdd: (line: RepertoireLine) => void
+  exclude: string[]
+  onClose?: () => void
+}) {
   const [book, setBook] = useState<Book | null>(null)
   const [query, setQuery] = useState('')
   useEffect(() => {
     void loadBook().then(setBook)
   }, [])
-  if (!book) return <p className="status">Loading the opening list…</p>
+  const done = onClose && (
+    <button type="button" className="secondary" onClick={onClose}>
+      Done adding lines
+    </button>
+  )
+  if (!book) {
+    return (
+      <div className="stack">
+        <p className="status">Loading the opening list…</p>
+        {done}
+      </div>
+    )
+  }
   const options = lineOptions(book, slot, query).filter((l) => !exclude.includes(l.pgn))
   return (
     <div className="stack">
+      {done}
       <label className="field">
         <span>Search the opening list</span>
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="e.g. Italian, Caro-Kann, London" />
@@ -159,7 +189,13 @@ function SlotCard({
         </p>
       )}
       {choosing || (!has && suggestion.lines.length === 0) ? (
-        <LineChooser slot={slot} onAdd={add} exclude={(lines ?? []).map((l) => l.pgn)} />
+        <LineChooser
+          slot={slot}
+          onAdd={add}
+          exclude={(lines ?? []).map((l) => l.pgn)}
+          // With nothing chosen and nothing suggested, the list is all there is to show.
+          onClose={has || suggestion.lines.length > 0 ? () => setChoosing(false) : undefined}
+        />
       ) : (
         <button type="button" className="secondary" onClick={() => setChoosing(true)}>
           {has ? 'Add another line' : 'Choose my own lines instead'}
@@ -254,6 +290,7 @@ export function PracticePage({
     setPosition(0)
     setExtra(extraSession)
     setQueue(list)
+    toTop()
   }
 
   function drill(slot: RepertoireSlot, lines: RepertoireLine[]) {
@@ -302,6 +339,7 @@ export function PracticePage({
   const leave = () => {
     setQueue(null)
     setNow(new Date())
+    toTop()
   }
 
   // A practice session.

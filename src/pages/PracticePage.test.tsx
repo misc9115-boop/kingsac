@@ -139,6 +139,14 @@ describe('PracticePage', () => {
     expect(await within(card).findByRole('button', { name: /^Remove / })).toBeInTheDocument()
     expect((await store.getRepertoire()).black_d4?.[0].pgn).toBe('1. d4 d5 2. c4 c6')
     expect((await store.listPracticeItems()).some((i) => i.kind === 'line')).toBe(true)
+
+    // Once a line is chosen the list closes; "Add another line" opens it and "Done adding lines" closes it.
+    expect(within(card).queryByLabelText('Search the opening list')).not.toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: 'Drill Slav Defense' })).toBeInTheDocument()
+    await user.click(within(card).getByRole('button', { name: 'Add another line' }))
+    expect(within(card).getByLabelText('Search the opening list')).toBeInTheDocument()
+    await user.click(within(card).getByRole('button', { name: 'Done adding lines' }))
+    expect(within(card).queryByLabelText('Search the opening list')).not.toBeInTheDocument()
   })
 })
 
