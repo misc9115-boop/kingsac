@@ -12,24 +12,6 @@ function ComingSoon({ title, phase, children }: { title: string; phase: number; 
   )
 }
 
-export function Dashboard() {
-  return (
-    <ComingSoon title="Dashboard" phase={7}>
-      Your top three weaknesses ranked by cost, one tip each, your record per time control
-      and the trend since last month.
-    </ComingSoon>
-  )
-}
-
-export function Openings() {
-  return (
-    <ComingSoon title="Openings" phase={5}>
-      The openings you play as White and Black, your results in each, where you usually go
-      wrong, live stats from the Lichess explorer and a suggested repertoire.
-    </ComingSoon>
-  )
-}
-
 export function Practice() {
   return (
     <ComingSoon title="Practice" phase={6}>

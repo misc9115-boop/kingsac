@@ -30,7 +30,8 @@ export function ReviewPage() {
   const url = params.get('game') ?? ''
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [index, setIndex] = useState(0)
+  // ?ply=N opens the game at that move.
+  const [index, setIndex] = useState(() => Math.max(0, Number(params.get('ply')) || 0))
   const [showBetter, setShowBetter] = useState(false)
 
   useEffect(() => {

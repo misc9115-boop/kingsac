@@ -1,6 +1,6 @@
 import { supabase } from '../lib/supabase'
 import type { DataStore } from './store'
-import type { EngineScore, GameAnalysis, GameRecord, MistakeFacts, MoveRecord, TacticTag, TimeClass } from './types'
+import type { EngineScore, GameAnalysis, GameInsights, GameRecord, MistakeFacts, MoveRecord, TacticTag, TimeClass } from './types'
 
 async function currentUserId(): Promise<string> {
   const { data } = await supabase.auth.getSession()
@@ -33,10 +33,11 @@ interface GameRow {
   analyzed_at: string | null
   accuracy: number | null
   analysis_version: number | null
+  insights: GameInsights | null
 }
 
 const GAME_COLUMNS =
-  'url, time_class, time_control, end_time, rated, my_color, my_rating, opp_name, opp_rating, result, termination, eco, opening_name, pgn, move_count, analyzed_at, accuracy, analysis_version'
+  'url, time_class, time_control, end_time, rated, my_color, my_rating, opp_name, opp_rating, result, termination, eco, opening_name, pgn, move_count, analyzed_at, accuracy, analysis_version, insights'
 
 interface MoveRow {
   ply: number
@@ -149,6 +150,7 @@ function fromRow(row: GameRow): GameRecord {
     analyzedAt: row.analyzed_at,
     accuracy: row.accuracy,
     analysisVersion: row.analysis_version ?? undefined,
+    insights: row.insights ?? undefined,
   }
 }
 
@@ -266,6 +268,7 @@ export const supabaseStore: DataStore = {
           accuracy: analysis.accuracy,
           evals: analysis.evals,
           analysis_version: analysis.version ?? 1,
+          insights: analysis.insights ?? null,
         })
         .eq('id', gameId),
     )

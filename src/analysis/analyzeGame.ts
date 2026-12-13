@@ -9,6 +9,8 @@ import {
   type MoveRecord,
 } from '../data/types'
 import type { Evaluation } from '../engine/uci'
+import type { Book } from '../openings/book'
+import { computeInsights } from './gameInsights'
 import { divide, phaseAt } from './phase'
 import { tagMistake } from './tactics'
 import { gameAccuracy, labelMove, negate, winPercent } from './winPercent'
@@ -83,6 +85,8 @@ export interface AnalyzeOptions {
   // Called after each position is searched.
   onPosition?: (done: number, total: number) => void
   signal?: AbortSignal
+  // Named openings, to name the game's opening. Without it, no opening.
+  book?: Book | null
 }
 
 export interface AnalyzedGame {
@@ -93,7 +97,7 @@ export interface AnalyzedGame {
 export async function analyzeGame(
   game: GameRecord,
   engine: PositionEvaluator,
-  { depth, onPosition, signal }: AnalyzeOptions,
+  { depth, onPosition, signal, book = null }: AnalyzeOptions,
 ): Promise<AnalyzedGame> {
   const parsed = parseGamePgn(game.pgn)
   const moves = parsed.moves
@@ -153,6 +157,17 @@ export async function analyzeGame(
       ? gameAccuracy(whiteEvals.map(winPercent), mine, sideToMoveIsWhite(fens[0]))
       : null
 
+  const insights = computeInsights({
+    moves,
+    fens,
+    whiteEvals,
+    myColor: mine,
+    myMoves: records,
+    endgameAt: division.end,
+    timeControl: parseTimeControl(parsed.headers.TimeControl),
+    book,
+  })
+
   return {
     analysis: {
       version: ANALYSIS_VERSION,
@@ -162,6 +177,7 @@ export async function analyzeGame(
       analyzedAt: new Date().toISOString(),
       evals: whiteEvals,
       accuracy,
+      insights,
     },
     moves: records,
   }

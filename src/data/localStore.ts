@@ -89,6 +89,7 @@ export function createLocalStore(db: LocalDb = new LocalDb()): DataStore {
           analyzedAt: analysis.analyzedAt,
           accuracy: analysis.accuracy,
           analysisVersion: analysis.version ?? 1,
+          insights: analysis.insights,
         })
       })
     },

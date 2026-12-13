@@ -1,3 +1,5 @@
+import type { OpeningMatch } from '../openings/book'
+
 export type TimeClass = 'blitz' | 'rapid' | 'daily'
 export const TIME_CLASSES: readonly TimeClass[] = ['blitz', 'rapid', 'daily']
 
@@ -27,6 +29,7 @@ export interface GameRecord {
   // My accuracy in this game (Lichess's formula, 0-100), once analysed.
   accuracy?: number | null
   analysisVersion?: number
+  insights?: GameInsights
 }
 
 // An engine score. Exactly one of cp and mate is set; see MoveRecord for
@@ -44,8 +47,32 @@ export type MoveLabel = 'best' | 'good' | 'inaccuracy' | 'mistake' | 'blunder'
 export type Phase = 'opening' | 'middlegame' | 'endgame'
 
 // Bumped when analysis stores something new; older analyses are redone.
-// 2: replyLine, tactic tags and facts.
-export const ANALYSIS_VERSION = 2
+// 2: replyLine, tactic tags and facts. 3: per-game insights.
+export const ANALYSIS_VERSION = 3
+
+export type PrincipleFlag =
+  | 'early_queen' // my queen moved within my first 4 moves
+  | 'same_piece_twice' // a piece moved twice in my first 8 moves, no capture or check involved
+  | 'no_castle' // not castled within my first 10 moves
+  | 'undeveloped' // 2+ knights or bishops still at home after my 10th move
+  | 'pawn_grab' // my queen took a pawn in my first 10 moves with 2+ minor pieces at home
+
+// Facts about one game, worked out once when it is analysed.
+export interface GameInsights {
+  opening: OpeningMatch | null
+  principles: PrincipleFlag[]
+  // Best and worst engine score for me after the first 10 half-moves, in
+  // centipawns (a forced mate counts as +-10000).
+  bestCp: number | null
+  worstCp: number | null
+  endgameAt: number | null // position index where the endgame starts
+  endgameCp: number | null // my score at that point
+  // My captures in the endgame that led to a king-and-pawn ending I was
+  // then losing (ply numbers).
+  badPawnEndingTrades: number[]
+  baseMs: number | null // starting clock; null for daily games
+  lowestClockMs: number | null // my lowest clock after a move
+}
 
 export type TacticTag =
   | 'allowed_mate'
@@ -95,6 +122,7 @@ export interface GameAnalysis {
   // One score per position (start position first), from White's side.
   evals: EngineScore[]
   accuracy: number | null
+  insights?: GameInsights
 }
 
 // One move I played, with the engine's view of it. Scores are from my side.

@@ -1,6 +1,7 @@
 import type { DataStore } from '../data/store'
 import { ANALYSIS_VERSION, TIME_CLASSES, type GameRecord } from '../data/types'
 import { EngineError } from '../engine/uci'
+import { loadBook, type Book } from '../openings/book'
 import { analyzeGame, type PositionEvaluator } from './analyzeGame'
 
 // Search depth per position. Timed on 283 positions from my own games with
@@ -50,6 +51,7 @@ export interface BatchOptions {
   signal?: AbortSignal
   onEvent?: (event: BatchEvent) => void
   now?: () => number
+  book?: Book | null // defaults to the bundled openings dataset
 }
 
 // Analyses games one by one, saving each as soon as it is done, so stopping
@@ -62,7 +64,9 @@ export async function analyzeBatch({
   signal,
   onEvent,
   now = () => Date.now(),
+  book,
 }: BatchOptions): Promise<BatchResult> {
+  const openings = book === undefined ? await loadBook() : book
   const positionsTotal = games.reduce((sum, g) => sum + g.moveCount + 1, 0)
   let positionsDone = 0
   let analyzed = 0
@@ -77,6 +81,7 @@ export async function analyzeBatch({
       const result = await analyzeGame(game, engine, {
         depth,
         signal,
+        book: openings,
         onPosition: (done) => {
           positionsDone = before + done
           const elapsed = now() - started

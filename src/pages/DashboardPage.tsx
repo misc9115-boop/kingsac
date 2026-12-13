@@ -1,0 +1,132 @@
+import { useMemo } from 'react'
+import { Link } from 'react-router'
+import { TAG_TITLE } from '../analysis/explain'
+import { endgameStats, type GameRef } from '../insights/endgames'
+import { LOW_CLOCK_SHARE, RUSHED_MS, timeStats, type Bucket } from '../insights/time'
+import { useAnalysed } from '../insights/useAnalysed'
+
+const pct = (x: number | null) => (x === null ? '–' : `${Math.round(x * 100)}%`)
+const plural = (n: number, word: string) => `${n} ${n === 1 ? word : `${word}s`}`
+const seconds = (ms: number | null) => (ms === null ? '–' : `${(ms / 1000).toFixed(1)} s`)
+
+function GameLinks({ games }: { games: GameRef[] }) {
+  if (games.length === 0) return null
+  return (
+    <ul className="game-links">
+      {games.slice(0, 5).map((g) => (
+        <li key={g.url}>
+          <Link to={`/review?game=${encodeURIComponent(g.url)}`}>
+            vs {g.oppName}, {new Date(g.endTime).toLocaleDateString()}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function rateText(b: Bucket) {
+  return b.rate === null ? 'no moves' : `${pct(b.rate)} of ${b.moves} moves were mistakes or blunders`
+}
+
+export function DashboardPage() {
+  const { data, error } = useAnalysed()
+  const endgames = useMemo(() => (data ? endgameStats(data.games, data.moves) : null), [data])
+  const clock = useMemo(() => (data ? timeStats(data.games, data.moves) : null), [data])
+
+  if (error) return <p role="alert" className="error">{error}</p>
+  if (!data || !endgames || !clock) return <p className="status">Loading…</p>
+
+  if (data.games.length === 0) {
+    return (
+      <section className="stack">
+        <h1>Home</h1>
+        <div className="card">
+          <p>
+            Nothing to show yet. Import and analyse your games on the <Link to="/sync">Sync</Link> page,
+            then come back here.
+          </p>
+        </div>
+      </section>
+    )
+  }
+
+  const converted = endgames.wonFromWinning + endgames.failedConversions.length
+
+  return (
+    <section className="stack">
+      <h1>Home</h1>
+      <p className="muted small">
+        From {data.games.length} analysed games of the {data.inScope} newest. Your top weaknesses and trends arrive in
+        phase 7.
+      </p>
+
+      <div className="card stack">
+        <h2>Endgames</h2>
+        <p>
+          {endgames.reachedEndgame} of {endgames.analysed} games reached an endgame. You made{' '}
+          {endgames.endgameMistakes} mistakes or blunders in {endgames.endgameMovesPlayed} endgame moves
+          {endgames.endgameMovesPlayed > 0 && ` (${pct(endgames.endgameMistakes / endgames.endgameMovesPlayed)})`}.
+        </p>
+        {endgames.topEndgameTags.length > 0 && (
+          <p>
+            Most common there:{' '}
+            {endgames.topEndgameTags.map((t) => `${TAG_TITLE[t.tag]} (${t.count})`).join(', ')}.
+          </p>
+        )}
+        <p>
+          <strong>Converting wins:</strong> you were clearly winning (+3 or better) in {plural(converted, 'game')} and won{' '}
+          {endgames.wonFromWinning}.
+          {endgames.failedConversions.length > 0 && ' Games that got away:'}
+        </p>
+        <GameLinks games={endgames.failedConversions} />
+        <p>
+          <strong>Saves:</strong> you were clearly losing (−3 or worse) and still drew or won {endgames.saves.length}{' '}
+          {endgames.saves.length === 1 ? 'game' : 'games'}.
+        </p>
+        <p>
+          <strong>Lost level endgames:</strong> {plural(endgames.lostEqualEndgames.length, 'game')} reached the
+          endgame about level (within one pawn) and you lost.
+        </p>
+        <GameLinks games={endgames.lostEqualEndgames} />
+        {endgames.badPawnEndingTrades.length > 0 && (
+          <p>
+            <strong>Trades into lost pawn endings:</strong> {endgames.badPawnEndingTrades.length} times a capture of
+            yours led to a king-and-pawn ending you were then losing. Count the pawns and check who reaches a
+            square first before trading the last pieces.
+          </p>
+        )}
+      </div>
+
+      <div className="card stack">
+        <h2>Clock</h2>
+        {clock.games === 0 ? (
+          <p>No analysed Blitz or Rapid games with clock times yet.</p>
+        ) : (
+          <>
+            <p>From {clock.games} Blitz and Rapid games.</p>
+            <ul className="habits">
+              <li>
+                <strong>Rushed moves</strong> (under {RUSHED_MS / 1000} seconds): {rateText(clock.rushed)}.
+              </li>
+              <li>
+                <strong>Time trouble</strong> (under {LOW_CLOCK_SHARE * 100}% of your starting time):{' '}
+                {rateText(clock.lowClock)}.
+              </li>
+              <li>
+                <strong>Other moves</strong>: {rateText(clock.normal)}.
+              </li>
+            </ul>
+            <p>
+              You lost {clock.timeoutLosses} of your {clock.lossesTotal} losses on time, and your clock fell below{' '}
+              {LOW_CLOCK_SHARE * 100}% in {clock.gamesBelowLowClock} of {clock.games} games.
+            </p>
+            <p>
+              Average time per move: {seconds(clock.avgOpeningMoveMs)} in the opening, {seconds(clock.avgLaterMoveMs)}{' '}
+              after it.
+            </p>
+          </>
+        )}
+      </div>
+    </section>
+  )
+}

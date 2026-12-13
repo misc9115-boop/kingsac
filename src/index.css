@@ -575,3 +575,57 @@ button.link-button {
   border-left: 3px solid var(--accent);
   padding-left: 0.75rem;
 }
+
+/* Openings and insights */
+details.opening summary {
+  cursor: pointer;
+  display: grid;
+  gap: 0.125rem;
+  list-style: none;
+}
+details.opening summary::-webkit-details-marker {
+  display: none;
+}
+details.opening[open] summary {
+  margin-bottom: 0.75rem;
+}
+.opening-name {
+  font-weight: 600;
+}
+.record .result-win,
+.record .result-draw,
+.record .result-loss {
+  background: none;
+  font-weight: 600;
+}
+table.explorer,
+table.variations {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+}
+table.explorer th,
+table.explorer td,
+table.variations td {
+  text-align: left;
+  padding: 0.25rem 0.5rem 0.25rem 0;
+  border-bottom: 1px solid var(--border);
+}
+table.variations td:not(:first-child) {
+  white-space: nowrap;
+}
+table.variations td:last-child {
+  padding-right: 0;
+  text-align: right;
+}
+table.explorer tr.mine td {
+  font-weight: 700;
+  color: var(--accent);
+}
+.habits,
+.game-links {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: grid;
+  gap: 0.5rem;
+}

@@ -6,8 +6,8 @@ into practice.
 
 - Stack: React + Vite + TypeScript, Supabase (database and login), Cloudflare Pages (hosting).
 - Cost: $0, on free plans.
-- Status: phase 4 of 7 (import, engine analysis and game review with explanations done;
-  openings, endgames and time management next).
+- Status: phase 5 of 7 (import, engine analysis, game review with explanations, openings,
+  endgames, clock use and the Lichess explorer done; practice puzzles next).
 
 ## Two modes
 
@@ -107,8 +107,29 @@ npm run dev                  # local mode, no accounts needed
   Material is counted in the usual points: pawn 1, knight or bishop 3, rook 5, queen 9.
 - When the analysis code starts storing something new, `ANALYSIS_VERSION` goes up and the
   Sync page offers to re-analyse older games.
+- Openings are named with Lichess's opening list ([lichess-org/chess-openings](https://github.com/lichess-org/chess-openings),
+  public domain), bundled as `src/openings/openings.json` and loaded only when games are
+  analysed. A game is named after the last named position it reaches, and leaves the book
+  at the first move that is on none of the list's lines. To rebuild it, download `a.tsv` to
+  `e.tsv` from that repository into a folder and run
+  `node scripts/build-openings.mjs <folder>`.
+- Endgame and clock summaries (`src/insights/`) are counts over the analysed games:
+  "clearly winning" is +3 or better for me, "level" is within one pawn, a rushed move took
+  under 2 seconds and time trouble is under 10% of the starting time.
 - Stockfish is GPL-3.0 (its licence ships with it as `COPYING.txt`), which is one reason
   this repository is public.
+
+## Lichess explorer
+
+The Openings screen can show how Lichess players rated under 1400 (Blitz and Rapid) play
+the position where my games most often leave the book. Lichess's explorer needs a signed-in
+token, so the app has **Connect Lichess**: the OAuth 2 PKCE flow Lichess documents, with no
+app registration and no secret. The token (about a year long, no special permissions) stays
+in this browser's localStorage; **Disconnect Lichess** revokes it. The redirect address is
+`<site>/lichess-callback`, so it works on localhost and on the hosted site alike. The
+client sends one request at a time and waits a minute after HTTP 429, as Lichess asks.
+
+Not yet tried against the real Lichess (it could not be reached from where this was built).
 
 ## Layout
 
@@ -121,10 +142,14 @@ src/
   chesscom/      chess.com API client and game conversion
   components/    app shell (top bar, tab bar), analysis panel
   engine/        UCI client and the Web Worker engine
+  insights/      opening, endgame and clock summaries over analysed games
+  lichess/       Connect Lichess (OAuth PKCE) and the opening explorer client
+  openings/      the opening list and opening matching
   data/          data interface, IndexedDB and Supabase implementations
   lib/           Supabase client, env checks, settings validation
   pages/         one file per screen
   sync/          game import
+scripts/         Stockfish copy step, opening list builder
 supabase/
   migrations/    database schema and access rules
 ```
