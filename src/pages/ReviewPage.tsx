@@ -1,15 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Chessboard } from 'react-chessboard'
 import { Link, useSearchParams } from 'react-router'
 import { explainMove, primaryTag } from '../analysis/explain'
 import { opponentGift, summarizeGame, type GameSummary, type SummaryPoint } from '../analysis/gameSummary'
 import { LABEL_THRESHOLDS } from '../analysis/winPercent'
-import { parseGamePgn } from '../chess/pgn'
+import { parseGamePgn, type ParsedMove } from '../chess/pgn'
 import { timeControlLabel } from '../chesscom/convert'
 import { BOARD_THEME, HIGHLIGHT } from '../components/boardTheme'
 import { EvalGraph } from '../components/EvalGraph'
 import { useStore } from '../data/context'
-import type { GameAnalysis, GameRecord, MoveRecord } from '../data/types'
+import type { Color, GameAnalysis, GameRecord, MoveRecord } from '../data/types'
 import { moveNumber } from '../lib/format'
 import { GROUP_OF, GROUP_TEXT } from '../insights/weaknesses'
 
@@ -43,6 +43,9 @@ export function ReviewPage() {
   const ply = Math.max(0, Number(params.get('ply')) || 0)
   return <Review key={`${url}|${ply}`} url={url} startAt={ply} />
 }
+
+// Steps closer together than this count as a quick run (an arrow key held down).
+const QUICK_STEP_MS = 100
 
 const pct = (x: number) => `${Math.round(x)}%`
 
@@ -105,6 +108,51 @@ function SummaryCard({
   )
 }
 
+// The board only redraws when what it shows changes, not on every render of the page.
+const ReviewBoard = memo(function ReviewBoard({
+  fen,
+  move,
+  record,
+  showBetter,
+  orientation,
+}: {
+  fen: string
+  move: ParsedMove | null
+  record: MoveRecord | undefined
+  showBetter: boolean
+  orientation: Color
+}) {
+  const better = showBetter && record
+  const arrows = better
+    ? [
+        { startSquare: record.uci.slice(0, 2), endSquare: record.uci.slice(2, 4), color: 'rgba(240, 123, 107, 0.85)' },
+        ...(record.bestMove
+          ? [{ startSquare: record.bestMove.slice(0, 2), endSquare: record.bestMove.slice(2, 4), color: 'rgba(111, 194, 166, 0.9)' }]
+          : []),
+      ]
+    : []
+  const squareStyles: Record<string, React.CSSProperties> =
+    move && !better
+      ? {
+          [move.uci.slice(0, 2)]: HIGHLIGHT.from,
+          [move.uci.slice(2, 4)]: HIGHLIGHT.to,
+        }
+      : {}
+  return (
+    <Chessboard
+      options={{
+        ...BOARD_THEME,
+        id: 'review',
+        position: better ? record.fenBefore : fen,
+        boardOrientation: orientation,
+        allowDragging: false,
+        arrows,
+        squareStyles,
+      }}
+    />
+  )
+})
+
 function Review({ url, startAt }: { url: string; startAt: number }) {
   const store = useStore()
   const [loaded, setLoaded] = useState<Loaded | null>(null)
@@ -114,6 +162,9 @@ function Review({ url, startAt }: { url: string; startAt: number }) {
   const [index, setIndex] = useState(startAt)
   const [reached, setReached] = useState(startAt)
   const [showBetter, setShowBetter] = useState(false)
+  // True while steps come faster than QUICK_STEP_MS apart (an arrow key held down).
+  const [quick, setQuick] = useState(false)
+  const lastStepAt = useRef(0)
 
   useEffect(() => {
     Promise.all([store.getGame(url), store.getAnalysis(url)])
@@ -144,6 +195,9 @@ function Review({ url, startAt }: { url: string; startAt: number }) {
   const go = useCallback(
     (i: number) => {
       const j = Math.max(0, Math.min(fens.length - 1, i))
+      const now = performance.now()
+      setQuick(now - lastStepAt.current < QUICK_STEP_MS)
+      lastStepAt.current = now
       setIndex(j)
       setReached((r) => Math.max(r, j))
       setShowBetter(false)
@@ -160,6 +214,15 @@ function Review({ url, startAt }: { url: string; startAt: number }) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [go, index])
+
+  // During a quick run of steps the board follows at a lower priority, so the
+  // steps become fewer board updates instead of one animation per step. (Each
+  // step at full priority sets off the board's own updates; a fast enough run
+  // made React warn about too many nested updates.) Single steps stay immediate.
+  const deferredIndex = useDeferredValue(index)
+  const deferredShowBetter = useDeferredValue(showBetter)
+  const boardIndex = quick ? deferredIndex : index
+  const boardShowBetter = quick ? deferredShowBetter : showBetter
 
   // Keep the current move in view inside the scrolling move list, without moving the page.
   const listRef = useRef<HTMLOListElement>(null)
@@ -205,23 +268,7 @@ function Review({ url, startAt }: { url: string; startAt: number }) {
   const atEnd = index === last
   const summary = atEnd && analysis ? summarizeGame({ ...game, insights: game.insights ?? analysis.insights }, [...byPly.values()], analysis.evals) : null
 
-  const boardFen = showBetter && record ? record.fenBefore : fens[index]
-  const arrows =
-    showBetter && record
-      ? [
-          { startSquare: record.uci.slice(0, 2), endSquare: record.uci.slice(2, 4), color: 'rgba(240, 123, 107, 0.85)' },
-          ...(record.bestMove
-            ? [{ startSquare: record.bestMove.slice(0, 2), endSquare: record.bestMove.slice(2, 4), color: 'rgba(111, 194, 166, 0.9)' }]
-            : []),
-        ]
-      : []
-  const squareStyles: Record<string, React.CSSProperties> =
-    selected && !showBetter
-      ? {
-          [selected.uci.slice(0, 2)]: HIGHLIGHT.from,
-          [selected.uci.slice(2, 4)]: HIGHLIGHT.to,
-        }
-      : {}
+  const boardMove = boardIndex > 0 ? parsed.moves[boardIndex - 1] : null
 
   const pairs: { number: number; white?: number; black?: number }[] = []
   parsed.moves.slice(0, shownUpTo).forEach((m, i) => {
@@ -273,16 +320,12 @@ function Review({ url, startAt }: { url: string; startAt: number }) {
       <div className="review-layout">
         <div className="board-column">
           <div className="board">
-            <Chessboard
-              options={{
-                ...BOARD_THEME,
-                id: 'review',
-                position: boardFen,
-                boardOrientation: game.myColor,
-                allowDragging: false,
-                arrows,
-                squareStyles,
-              }}
+            <ReviewBoard
+              fen={fens[boardIndex]}
+              move={boardMove}
+              record={boardMove ? byPly.get(boardMove.ply) : undefined}
+              showBetter={boardShowBetter}
+              orientation={game.myColor}
             />
           </div>
           <div className="board-controls">
