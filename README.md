@@ -131,7 +131,10 @@ npm run dev                  # local mode, no accounts needed
 - **Opening drills**: three slots (White, Black against 1.e4, Black against 1.d4). Each
   suggests the named lines my games reached at least twice; with too few games it says so
   and offers a search of the opening list to choose from. A drill plays the other side's
-  moves and takes back a wrong move of mine.
+  moves and takes back a wrong move of mine. Each line has a Drill button (and each colour
+  a "Drill all" button) that starts drilling at once; "Drill these lines" saves the
+  suggestions and starts drilling them. Drilling a line before it is due doesn't change
+  when it comes back.
 - **Schedule**: a Leitner schedule (`src/practice/schedule.ts`). A solved item comes back
   after 1, 3, 7, 16 and then 35 days; a missed one goes back to the start and comes up again
   in the same session. Up to 10 new items a day, taking turns between kinds.

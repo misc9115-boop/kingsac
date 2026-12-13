@@ -690,6 +690,15 @@ table.explorer tr.mine td {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.line-options .line-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 0.5rem;
+  overflow-wrap: normal;
+}
+.line-actions button {
+  white-space: nowrap;
+}
 .theme-buttons {
   display: flex;
   flex-wrap: wrap;

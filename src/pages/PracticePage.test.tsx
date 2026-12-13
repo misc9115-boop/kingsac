@@ -45,17 +45,19 @@ const BEFORE_NF6 = 'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq 
 const AFTER_NF6 = 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4'
 
 // The sample game from Black's side: 1.e4 e5 2.Bc4 Nc6 3.Qh5 Nf6?? 4.Qxf7#.
-async function analysedStore() {
-  const result = toGameRecord(chessComGame({ url: 'g1' }), 'rival')
-  if (!result.ok) throw new Error(result.reason)
+async function analysedStore(urls = ['g1']) {
   const store = memoryStore()
-  await store.addGames([result.game])
-  const engine = fakeEngine({
-    [BEFORE_NF6]: { score: { cp: -50, mate: null }, bestMove: 'g7g6', pv: ['g7g6', 'h5f3'] },
-    [AFTER_NF6]: { score: { cp: null, mate: 1 }, bestMove: 'h5f7', pv: ['h5f7'] },
-  })
-  const { analysis, moves } = await analyzeGame(result.game, engine, { depth: 10, book: await loadBook() })
-  await store.saveAnalysis(analysis, moves)
+  for (const url of urls) {
+    const result = toGameRecord(chessComGame({ url }), 'rival')
+    if (!result.ok) throw new Error(result.reason)
+    await store.addGames([result.game])
+    const engine = fakeEngine({
+      [BEFORE_NF6]: { score: { cp: -50, mate: null }, bestMove: 'g7g6', pv: ['g7g6', 'h5f3'] },
+      [AFTER_NF6]: { score: { cp: null, mate: 1 }, bestMove: 'h5f7', pv: ['h5f7'] },
+    })
+    const { analysis, moves } = await analyzeGame(result.game, engine, { depth: 10, book: await loadBook() })
+    await store.saveAnalysis(analysis, moves)
+  }
   return store
 }
 
@@ -134,9 +136,57 @@ describe('PracticePage', () => {
     const user = userEvent.setup()
     await user.type(await within(card).findByLabelText('Search the opening list'), 'Slav Defense')
     await user.click(within(card).getAllByRole('button', { name: 'Add' })[0])
-    expect(await within(card).findByRole('button', { name: 'Remove' })).toBeInTheDocument()
+    expect(await within(card).findByRole('button', { name: /^Remove / })).toBeInTheDocument()
     expect((await store.getRepertoire()).black_d4?.[0].pgn).toBe('1. d4 d5 2. c4 c6')
     expect((await store.listPracticeItems()).some((i) => i.kind === 'line')).toBe(true)
+  })
+})
+
+describe('Drilling repertoire lines', () => {
+  it('starts drilling a line straight away from its Drill button', async () => {
+    const store = await analysedStore()
+    await store.saveRepertoire({ black_d4: [{ name: 'Slav Defense', eco: 'D10', pgn: '1. d4 d5 2. c4 c6' }] })
+    renderPractice(store)
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Drill Slav Defense' }))
+    expect(await screen.findByRole('heading', { name: /Practice\s*1 of 1/ })).toBeInTheDocument()
+    await screen.findByText('d4')
+    await play('d7d5')
+    await screen.findByText('d4 d5 c4')
+    await play('c7c6')
+    expect(await screen.findByText('Line complete with no mistakes.')).toBeInTheDocument()
+    // A new line's first drill counts towards its schedule.
+    const item = (await store.listPracticeItems()).find((i) => i.kind === 'line')!
+    expect(item.attempts).toBe(1)
+    expect(item.box).toBe(1)
+  })
+
+  it("doesn't move a line's schedule when it is drilled before it is due", async () => {
+    const store = await analysedStore()
+    const line = { name: 'Slav Defense', eco: 'D10', pgn: '1. d4 d5 2. c4 c6' }
+    await store.saveRepertoire({ black_d4: [line] })
+    const dueAt = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString()
+    await store.savePracticeItems([
+      { ...newItem({ key: 'line:black_d4:1. d4 d5 2. c4 c6', kind: 'line', line: drillLine('black_d4', line) }, new Date()), attempts: 2, solved: 2, box: 2, dueAt },
+    ])
+    renderPractice(store)
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Drill Slav Defense' }))
+    await screen.findByText('d4')
+    await play('d7d5')
+    await screen.findByText('d4 d5 c4')
+    await play('c7c6')
+    expect(await screen.findByText('Line complete with no mistakes.')).toBeInTheDocument()
+    const item = (await store.listPracticeItems()).find((i) => i.kind === 'line')!
+    expect(item.dueAt).toBe(dueAt)
+    expect(item.attempts).toBe(2)
+  })
+
+  it('"Drill these lines" saves the suggested lines and starts drilling them', async () => {
+    const store = await analysedStore(['g1', 'g2'])
+    renderPractice(store)
+    const card = (await screen.findByRole('heading', { name: 'As Black against 1.e4' })).closest('.card') as HTMLElement
+    await userEvent.setup().click(within(card).getByRole('button', { name: 'Drill these lines' }))
+    expect(await screen.findByRole('heading', { name: /Practice\s*1 of 1/ })).toBeInTheDocument()
+    expect((await store.getRepertoire()).black_e4).toHaveLength(1)
   })
 })
 

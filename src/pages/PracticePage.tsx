@@ -14,7 +14,7 @@ import { useAnalysed } from '../insights/useAnalysed'
 import { fetchPuzzles, THEME_TITLE, themesFor } from '../lichess/puzzles'
 import { loadBook, type Book } from '../openings/book'
 import { mergePuzzles, puzzlesFromMoves } from '../practice/puzzles'
-import { lineOptions, SLOTS, suggestRepertoire, syncLineItems, type SlotSuggestion } from '../practice/repertoire'
+import { lineKey, lineOptions, SLOTS, suggestRepertoire, syncLineItems, type SlotSuggestion } from '../practice/repertoire'
 import { isNew, review, sessionQueue } from '../practice/schedule'
 import { SLOT_TITLE, type PracticeItem, type Repertoire, type RepertoireLine, type RepertoireSlot } from '../practice/types'
 
@@ -85,32 +85,51 @@ function SlotCard({
   lines,
   suggestion,
   onChange,
+  onDrill,
 }: {
   slot: RepertoireSlot
   lines: RepertoireLine[] | undefined
   suggestion: SlotSuggestion
-  onChange: (lines: RepertoireLine[]) => void
+  onChange: (lines: RepertoireLine[]) => Promise<void>
+  onDrill: (lines: RepertoireLine[]) => void
 }) {
   const [choosing, setChoosing] = useState(false)
   const has = lines !== undefined && lines.length > 0
-  const add = (line: RepertoireLine) => onChange([...(lines ?? []), line])
+  const add = (line: RepertoireLine) => void onChange([...(lines ?? []), line])
   return (
     <div className="card stack">
       <h3>{SLOT_TITLE[slot]}</h3>
       {has ? (
-        <ul className="line-options">
-          {lines.map((l) => (
-            <li key={l.pgn}>
-              <div>
-                <strong>{l.name}</strong>
-                <div className="small">{l.pgn}</div>
-              </div>
-              <button type="button" className="secondary" onClick={() => onChange(lines.filter((x) => x.pgn !== l.pgn))}>
-                Remove
-              </button>
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className="line-options">
+            {lines.map((l) => (
+              <li key={l.pgn}>
+                <div>
+                  <strong>{l.name}</strong>
+                  <div className="small">{l.pgn}</div>
+                </div>
+                <div className="line-actions">
+                  <button type="button" onClick={() => onDrill([l])} aria-label={`Drill ${l.name}`}>
+                    Drill
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => void onChange(lines.filter((x) => x.pgn !== l.pgn))}
+                    aria-label={`Remove ${l.name}`}
+                  >
+                    Remove
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {lines.length > 1 && (
+            <button type="button" onClick={() => onDrill(lines)}>
+              Drill all {lines.length} lines
+            </button>
+          )}
+        </>
       ) : suggestion.lines.length > 0 ? (
         <>
           <p>From your games, the lines you reach most often:</p>
@@ -124,7 +143,10 @@ function SlotCard({
           </ul>
           <button
             type="button"
-            onClick={() => onChange(suggestion.lines.map(({ name, eco, pgn }) => ({ name, eco, pgn })))}
+            onClick={() => {
+              const chosen = suggestion.lines.map(({ name, eco, pgn }) => ({ name, eco, pgn }))
+              void onChange(chosen).then(() => onDrill(chosen))
+            }}
           >
             Drill these lines
           </button>
@@ -162,6 +184,9 @@ export function PracticePage({
   const [queue, setQueue] = useState<PracticeItem[] | null>(null)
   const [position, setPosition] = useState(0)
   const [results, setResults] = useState({ solved: 0, failed: 0 })
+  // An extra session (lines picked to drill now) only moves the schedule for
+  // items that were due anyway, so drilling ahead doesn't skip reviews.
+  const [extra, setExtra] = useState(false)
   const [lichess, setLichess] = useState<{ busy: string | null; message: string | null }>({ busy: null, message: null })
   const engine = useRef<Promise<UciEngine> | null>(null)
   // The time the overview is worked out for; refreshed after loading and sessions.
@@ -224,10 +249,30 @@ export function PracticePage({
   if (error || loadError) return <p role="alert" className="error">{error ?? loadError}</p>
   if (!data || !items) return <p className="status">Loading…</p>
 
+  function start(list: PracticeItem[], extraSession: boolean) {
+    setResults({ solved: 0, failed: 0 })
+    setPosition(0)
+    setExtra(extraSession)
+    setQueue(list)
+  }
+
+  function drill(slot: RepertoireSlot, lines: RepertoireLine[]) {
+    // Read the latest items: lines added a moment ago are already saved.
+    void store.listPracticeItems().then((all) => {
+      const list = lines
+        .map((l) => all.find((i) => i.key === lineKey(slot, l.pgn)))
+        .filter((i): i is PracticeItem => i !== undefined)
+      if (list.length > 0) start(list, true)
+    })
+  }
+
   async function record(item: PracticeItem, solved: boolean) {
-    const updated = review(item, solved, new Date())
-    await store.savePracticeItems([updated])
-    setItems((list) => list?.map((i) => (i.key === updated.key ? updated : i)) ?? null)
+    const due = isNew(item) || Date.parse(item.dueAt) <= Date.now()
+    const updated = !extra || due ? review(item, solved, new Date()) : item
+    if (updated !== item) {
+      await store.savePracticeItems([updated])
+      setItems((list) => list?.map((i) => (i.key === updated.key ? updated : i)) ?? null)
+    }
     setResults((r) => (solved ? { ...r, solved: r.solved + 1 } : { ...r, failed: r.failed + 1 }))
     // A miss comes back once more at the end of this session.
     if (!solved) setQueue((q) => (q && q.filter((i) => i.key === item.key).length < 2 ? [...q, updated] : q))
@@ -270,6 +315,11 @@ export function PracticePage({
             <p>
               Session done: {results.solved} solved, {results.failed} missed.
             </p>
+            {extra && (
+              <p className="muted small">
+                Extra drills only change when a line comes back if it was due or new.
+              </p>
+            )}
             <button type="button" onClick={leave}>
               Back to Practice
             </button>
@@ -331,11 +381,7 @@ export function PracticePage({
             </p>
             <button
               type="button"
-              onClick={() => {
-                setResults({ solved: 0, failed: 0 })
-                setPosition(0)
-                setQueue(ready)
-              }}
+              onClick={() => start(ready, false)}
             >
               Start practice
             </button>
@@ -395,7 +441,8 @@ export function PracticePage({
             slot={slot}
             lines={repertoire[slot]}
             suggestion={suggestions.find((s) => s.slot === slot)!}
-            onChange={(lines) => void changeSlot(slot, lines)}
+            onChange={(lines) => changeSlot(slot, lines)}
+            onDrill={(lines) => drill(slot, lines)}
           />
         ))}
         <Counts items={items} kind="line" />
