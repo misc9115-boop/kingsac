@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router'
@@ -89,9 +89,9 @@ describe('ProgressPage', () => {
   it('shows recent figures and weekly charts, filtered by time control', async () => {
     renderAt('/progress', await analysedStore(), <Route path="/progress" element={<ProgressPage />} />)
     expect(await screen.findByRole('img', { name: /^Accuracy by week\. Latest: / })).toBeInTheDocument()
-    expect(screen.getByText('Blunders a game, recent').nextSibling).toHaveTextContent('1.0')
+    expect(within(screen.getByRole('group', { name: 'Blunders a game' })).getByText('1.0')).toBeInTheDocument()
     expect(screen.getByText('What cost you most, recent games')).toBeInTheDocument()
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Daily' }))
+    await userEvent.setup().click(screen.getByRole('button', { name: /^Daily \(/ }))
     expect(screen.getByText(/No analysed games here yet/)).toBeInTheDocument()
   })
 })

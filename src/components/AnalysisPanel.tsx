@@ -129,14 +129,24 @@ export function AnalysisPanel({
   const percent = progress ? Math.round((progress.positionsDone / progress.positionsTotal) * 100) : 0
 
   return (
-    <div className="card stack">
-      <h2>Engine analysis</h2>
-      <p>
-        Stockfish checks every move of your newest {perControl} games per time control, right here
-        in the browser. Each game is saved as soon as it is done, so you can stop and carry on later.
-      </p>
+    <div className="card stack sync-panel">
+      <div className="panel-head">
+        <span className="eyebrow accent">Step 2 · Engine analysis</span>
+        <span className="chip">Stockfish</span>
+      </div>
+      <h2 className="sr-only">Engine analysis</h2>
+      <div className="analysed-readout">
+        <span className="readout-value">{scope.inScope ? Math.round((analysed / scope.inScope) * 100) : 0}%</span>
+        <span className="meter meter-lg" aria-hidden="true">
+          <span style={{ width: `${scope.inScope ? (analysed / scope.inScope) * 100 : 0}%` }} />
+        </span>
+      </div>
       <p>
         <strong>{analysed}</strong> of {scope.inScope} games analysed.
+      </p>
+      <p className="muted">
+        Stockfish checks every move of your newest {perControl} games per time control, right here
+        in the browser. Each game is saved as soon as it is done, so you can stop and carry on later.
       </p>
 
       {!running && scope.pending.length > 0 && (
@@ -159,7 +169,7 @@ export function AnalysisPanel({
 
       {running && progress && (
         <div className="stack" aria-live="polite">
-          <progress value={progress.positionsDone} max={progress.positionsTotal} aria-label="Analysis progress">
+          <progress className="run-progress" value={progress.positionsDone} max={progress.positionsTotal} aria-label="Analysis progress">
             {percent}%
           </progress>
           <p className="small">
@@ -180,7 +190,7 @@ export function AnalysisPanel({
         </p>
       )}
       {failures.length > 0 && (
-        <ol className="log" aria-label="Games that could not be analysed">
+        <ol className="log terminal" aria-label="Games that could not be analysed">
           {failures.map((line, i) => (
             <li key={i}>{line}</li>
           ))}

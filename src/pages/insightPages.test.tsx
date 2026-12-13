@@ -54,7 +54,7 @@ describe('OpeningsPage', () => {
     renderAt('/o', await analysedStore(), <OpeningsPage />)
     expect(await screen.findByText("Bishop's Opening")).toBeInTheDocument()
     expect(screen.getByText(/From 1 analysed games/)).toBeInTheDocument()
-    await userEvent.setup().click(screen.getByRole('button', { name: 'As Black' }))
+    await userEvent.setup().click(screen.getByRole('button', { name: /^As Black\b/ }))
     expect(screen.getByText('No analysed games as black yet.')).toBeInTheDocument()
   })
 
@@ -68,7 +68,7 @@ describe('OpeningsPage', () => {
     }))
     renderAt('/o', await analysedStore('rival'), <OpeningsPage explorer={{ lookup } as Explorer} />)
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'As Black' }))
+    await user.click(await screen.findByRole('button', { name: /^As Black\b/ }))
     await user.click(screen.getByText("Bishop's Opening"))
     expect(screen.getByText(/You left the book with/)).toHaveTextContent('3... Nf6')
     await user.click(screen.getByRole('button', { name: 'Compare with Lichess players' }))

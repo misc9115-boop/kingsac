@@ -98,8 +98,11 @@ export function SyncPage({
   if (settings === undefined) return <p className="status">Loading…</p>
 
   return (
-    <section>
-      <h1>Sync</h1>
+    <section className="sync-page wide stack-lg">
+      <div className="page-head">
+        <h1>Sync</h1>
+        <p className="muted">Bring in your games from chess.com, then let the engine go through them.</p>
+      </div>
 
       {!settings?.chesscomUsername ? (
         <div className="card">
@@ -108,17 +111,28 @@ export function SyncPage({
           </p>
         </div>
       ) : (
-        <div className="card stack">
+        <div className="sync-grid">
+        <div className="card stack sync-panel">
+          <div className="panel-head">
+            <span className="eyebrow accent">Step 1 · chess.com import</span>
+            <span className="chip">{settings.chesscomUsername}</span>
+          </div>
           <p>
             Imports the newest {settings.gamesPerControl} Blitz, Rapid and Daily games of{' '}
             <strong>{settings.chesscomUsername}</strong>. Bullet and variants are skipped.
           </p>
           {counts && (
-            <ul className="stats" aria-label="Stored games">
+            <ul className="fill-meters" aria-label="Stored games">
               {TIME_CLASSES.map((tc) => (
                 <li key={tc}>
-                  <span className="stat-value">{counts[tc]}</span>
-                  <span className="stat-label">{LABEL[tc]}</span>
+                  <span className="eyebrow">{LABEL[tc]}</span>
+                  <span className="meter" aria-hidden="true">
+                    <span style={{ width: `${Math.min(100, (counts[tc] / settings.gamesPerControl) * 100)}%` }} />
+                  </span>
+                  <span className="mono fill-count">
+                    {counts[tc]}
+                    <span className="muted"> / {settings.gamesPerControl}</span>
+                  </span>
                 </li>
               ))}
             </ul>
@@ -138,21 +152,22 @@ export function SyncPage({
             </p>
           )}
           {log.length > 0 && (
-            <ol className="log" aria-label="Sync progress">
+            <ol className="log terminal" aria-label="Sync progress">
               {log.map((line, i) => (
                 <li key={i}>{line}</li>
               ))}
             </ol>
           )}
         </div>
-      )}
 
-      {settings?.chesscomUsername && counts && (
-        <AnalysisPanel
-          perControl={settings.gamesPerControl}
-          reloadKey={`${syncState?.lastSyncedAt}-${counts.blitz}-${counts.rapid}-${counts.daily}`}
-          startEngine={startEngine}
-        />
+        {counts && (
+          <AnalysisPanel
+            perControl={settings.gamesPerControl}
+            reloadKey={`${syncState?.lastSyncedAt}-${counts.blitz}-${counts.rapid}-${counts.daily}`}
+            startEngine={startEngine}
+          />
+        )}
+        </div>
       )}
     </section>
   )

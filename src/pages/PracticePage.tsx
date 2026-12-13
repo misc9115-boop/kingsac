@@ -15,7 +15,7 @@ import { fetchPuzzles, THEME_TITLE, themesFor } from '../lichess/puzzles'
 import { loadBook, type Book } from '../openings/book'
 import { mergePuzzles, puzzlesFromMoves } from '../practice/puzzles'
 import { lineKey, lineOptions, SLOTS, suggestRepertoire, syncLineItems, type SlotSuggestion } from '../practice/repertoire'
-import { isNew, review, sessionQueue } from '../practice/schedule'
+import { BOX_DAYS, isNew, review, sessionQueue } from '../practice/schedule'
 import { SLOT_TITLE, type PracticeItem, type Repertoire, type RepertoireLine, type RepertoireSlot } from '../practice/types'
 
 const ENGINE_DEPTH = 12
@@ -48,11 +48,54 @@ function Counts({ items, kind }: { items: PracticeItem[]; kind: PracticeItem['ki
   const mine = items.filter((i) => i.kind === kind)
   const learned = mine.filter((i) => i.box >= 3).length
   const fresh = mine.filter(isNew).length
+  const going = mine.length - learned - fresh
   return (
-    <p className="muted small">
-      {mine.length} in all · {fresh} not tried yet · {learned} learned (solved three times in a row)
-    </p>
+    <div className="counts">
+      {mine.length > 0 && (
+        <span className="learn-bar" aria-hidden="true">
+          {learned > 0 && <span className="learn-done" style={{ flexGrow: learned }} />}
+          {going > 0 && <span className="learn-going" style={{ flexGrow: going }} />}
+          {fresh > 0 && <span className="learn-new" style={{ flexGrow: fresh }} />}
+        </span>
+      )}
+      <p className="muted small">
+        {mine.length} in all · {fresh} not tried yet · {learned} learned (solved three times in a row)
+      </p>
+    </div>
   )
+}
+
+const BOX_NAME = ['Now', ...BOX_DAYS.slice(1).map((d) => `${d} ${d === 1 ? 'day' : 'days'}`)]
+
+// The review boxes: an item solved moves one box right and waits longer.
+function Boxes({ items }: { items: PracticeItem[] }) {
+  const counts = BOX_DAYS.map((_, b) => items.filter((i) => i.box === b).length)
+  const max = Math.max(1, ...counts)
+  return (
+    <figure className="boxes">
+      <ol aria-label="Items in each review box">
+        {counts.map((n, b) => (
+          <li key={b} aria-label={`Box ${b}, comes back after ${BOX_NAME[b].toLowerCase()}: ${n} ${n === 1 ? 'item' : 'items'}`}>
+            <span className="box-count mono">{n}</span>
+            <span className="box-bar">
+              <span className={b >= 3 ? 'learned' : undefined} style={{ height: `${Math.max(n ? 6 : 0, (n / max) * 100)}%` }} />
+            </span>
+            <span className="box-name">{BOX_NAME[b]}</span>
+          </li>
+        ))}
+      </ol>
+      <figcaption className="muted small">
+        Solve an item and it moves one box to the right, coming back later each time; miss it and it goes back to the
+        first box. Boxes 3 to 5 count as learned.
+      </figcaption>
+    </figure>
+  )
+}
+
+const KIND_NAME: Record<PracticeItem['kind'], [string, string]> = {
+  mine: ['from your games', 'from your games'],
+  line: ['opening line', 'opening lines'],
+  lichess: ['Lichess puzzle', 'Lichess puzzles'],
 }
 
 function LineChooser({
@@ -399,9 +442,21 @@ export function PracticePage({
     .sort((a, b) => a - b)[0]
   const themes = themesFor(tagCounts).slice(0, 4)
 
+  const byKind = (['mine', 'line', 'lichess'] as const)
+    .map((k) => ({ kind: k, n: ready.filter((i) => i.kind === k).length }))
+    .filter((k) => k.n > 0)
+  const themeList = [...themes.map((t) => t.theme), ...(themes.some((t) => t.theme === 'mateIn1') ? [] : ['mateIn1'])]
+  const themeMax = Math.max(1, ...themes.map((t) => t.count))
+
   return (
-    <section className="stack">
-      <h1>Practice</h1>
+    <section className="practice-page wide stack-lg">
+      <div className="page-head">
+        <h1>Practice</h1>
+        <p className="muted">
+          Positions from your own mistakes, Lichess puzzles on the tactics you miss, and your opening lines, on a
+          spaced schedule.
+        </p>
+      </div>
       {data.games.length === 0 && (
         <div className="card">
           <p>
@@ -410,69 +465,104 @@ export function PracticePage({
         </div>
       )}
 
-      <div className="card stack">
-        <h2>Today</h2>
-        {ready.length > 0 ? (
-          <>
-            <p>
-              {ready.length} to practise now ({ready.filter(isNew).length} new).
-            </p>
-            <button
-              type="button"
-              onClick={() => start(ready, false)}
-            >
-              Start practice
-            </button>
-          </>
-        ) : (
-          <p>
-            Nothing due right now.
-            {nextDue ? ` Next review: ${new Date(nextDue).toLocaleString()}.` : ''}
+      <div className="practice-top">
+        <div className="card stack today">
+          <span className="eyebrow accent">Today</span>
+          {ready.length > 0 ? (
+            <>
+              <span className="today-count mono">{ready.length}</span>
+              <p>
+                {ready.length} to practise now ({ready.filter(isNew).length} new).
+              </p>
+              <ul className="chips" aria-label="What is in the session">
+                {byKind.map((k) => (
+                  <li key={k.kind} className="chip">
+                    {k.n} {KIND_NAME[k.kind][k.n === 1 ? 0 : 1]}
+                  </li>
+                ))}
+              </ul>
+              <button type="button" className="start-button" onClick={() => start(ready, false)}>
+                Start practice
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="today-count mono">0</span>
+              <p>
+                Nothing due right now.
+                {nextDue ? ` Next review: ${new Date(nextDue).toLocaleString()}.` : ''}
+              </p>
+            </>
+          )}
+          <p className="muted small">
+            Solved items come back after 1, 3, 7, 16 and 35 days; missed ones come back the same session. Up to 10 new
+            items a day.
           </p>
-        )}
-        <p className="muted small">
-          Solved items come back after 1, 3, 7, 16 and 35 days; missed ones come back the same session. Up to 10 new
-          items a day.
-        </p>
+        </div>
+        <div className="card stack">
+          <span className="eyebrow">Review boxes</span>
+          <h2>Where your {items.length} {items.length === 1 ? 'item is' : 'items are'}</h2>
+          <Boxes items={items} />
+        </div>
       </div>
 
-      <div className="card stack">
-        <h2>Puzzles from your games</h2>
-        <p>Positions where you made a mistake or blunder: find the better move.</p>
-        <Counts items={items} kind="mine" />
-      </div>
+      <div className="practice-sources">
+        <div className="card stack">
+          <span className="eyebrow">Source 1</span>
+          <h2>Puzzles from your games</h2>
+          <p>Positions where you made a mistake or blunder: find the better move.</p>
+          <Counts items={items} kind="mine" />
+          <div className="learn-key small muted" aria-hidden="true">
+            <span><i className="learn-done" /> learned</span>
+            <span><i className="learn-going" /> in progress</span>
+            <span><i className="learn-new" /> not tried</span>
+          </div>
+        </div>
 
-      <div className="card stack">
-        <h2>Lichess puzzles</h2>
-        <p>Easy Lichess puzzles on the tactics you miss most. No Lichess sign-in needed.</p>
-        <div className="theme-buttons">
-          {[...themes.map((t) => t.theme), ...(themes.some((t) => t.theme === 'mateIn1') ? [] : ['mateIn1'])].map(
-            (theme) => {
+        <div className="card stack">
+          <span className="eyebrow">Source 2</span>
+          <h2>Lichess puzzles</h2>
+          <p>Easy Lichess puzzles on the tactics you miss most. No Lichess sign-in needed.</p>
+          <ul className="theme-list">
+            {themeList.map((theme) => {
               const count = themes.find((t) => t.theme === theme)?.count
               return (
-                <button
-                  key={theme}
-                  type="button"
-                  className="secondary"
-                  disabled={lichess.busy !== null}
-                  onClick={() => void getLichessPuzzles(theme)}
-                >
-                  {lichess.busy === theme ? 'Fetching…' : `Get 10: ${THEME_TITLE[theme] ?? theme}`}
-                  {count ? ` (${count} of your mistakes)` : ''}
-                </button>
+                <li key={theme}>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={lichess.busy !== null}
+                    onClick={() => void getLichessPuzzles(theme)}
+                  >
+                    {lichess.busy === theme ? 'Fetching…' : `Get 10: ${THEME_TITLE[theme] ?? theme}`}
+                    {count ? ` (${count} of your mistakes)` : ''}
+                  </button>
+                  <span className="meter meter-warm" aria-hidden="true">
+                    <span style={{ width: `${count ? (count / themeMax) * 100 : 0}%` }} />
+                  </span>
+                </li>
               )
-            },
-          )}
+            })}
+          </ul>
+          {lichess.message && <p role="status">{lichess.message}</p>}
+          <Counts items={items} kind="lichess" />
         </div>
-        {lichess.message && <p role="status">{lichess.message}</p>}
-        <Counts items={items} kind="lichess" />
       </div>
 
       <div className="stack">
-        <h2>Opening repertoire</h2>
+        <div className="panel-head">
+          <div>
+            <span className="eyebrow">Source 3</span>
+            <h2 className="section-title">Opening repertoire</h2>
+          </div>
+          <div className="repertoire-counts">
+            <Counts items={items} kind="line" />
+          </div>
+        </div>
         <p className="muted small">
           Lines to drill, per colour. Suggestions come from the named lines your analysed games reach most often.
         </p>
+        <div className="slot-grid">
         {SLOTS.map((slot) => (
           <SlotCard
             key={slot}
@@ -483,7 +573,7 @@ export function PracticePage({
             onDrill={(lines) => drill(slot, lines)}
           />
         ))}
-        <Counts items={items} kind="line" />
+        </div>
       </div>
     </section>
   )

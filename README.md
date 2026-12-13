@@ -185,6 +185,21 @@ colours are CSS variables at the top of `src/index.css`; the board colours are i
 `src/components/boardTheme.ts`. On a wide screen the navigation sits in the top bar; on a
 phone it is a tab bar at the bottom.
 
+Each screen has its own way of showing its numbers:
+
+- **Games** is a logbook grouped by day: record, average accuracy, the last ten results and
+  how the losses happened at the top; per game how it ended, its length and an accuracy bar.
+- **Openings** has a tile per colour with the score, then a row per opening with its score,
+  a win/draw/loss bar and the win% it gives away per move; opened, pips show how many moves
+  the games stay in the book. Opening habits sit beside the list.
+- **Practice** shows today's session and the review boxes (how many items wait 1, 3, 7, 16
+  or 35 days), then the three sources: puzzles from my games, Lichess puzzles, and the
+  repertoire.
+- **Progress** reads before → recent for accuracy and blunders, with the weekly charts side
+  by side and a "before" mark on each cost bar.
+- **Sync** is two panels side by side: the chess.com import (how full each time control is)
+  and the engine analysis.
+
 ## Lichess explorer
 
 The Openings screen can show how Lichess players rated under 1400 (Blitz and Rapid) play

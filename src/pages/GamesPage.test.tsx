@@ -54,7 +54,7 @@ describe('GamesPage', () => {
     expect(within(rows[1]).getByText(/vs dailyfoe/)).toBeInTheDocument()
     expect(within(rows[1]).getByText(/3 days \/ move/)).toBeInTheDocument()
 
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Daily' }))
+    await userEvent.setup().click(screen.getByRole('button', { name: /^Daily\b/ }))
     expect(await screen.findAllByRole('listitem')).toHaveLength(1)
     expect(screen.getByText('L')).toBeInTheDocument()
   })
