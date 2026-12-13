@@ -152,14 +152,22 @@ npm run dev                  # local mode, no accounts needed
   mistakes, a converted win or a comeback, the clock) and the six biggest problems: the
   three costliest mistakes first, then a thrown-away win or a loss on time, repeated kinds
   of mistake, clock trouble, and opening habits. Each links to its move and a tip.
+- The coach card shows the move, its label and my winning chances before and after it;
+  tiles below count my moves and mistakes so far and the time spent on the move. Under the
+  board and the coach a full-width win% timeline is the way around the game: click it to
+  jump, and the part not yet reached is hatched.
 
 ## Home, Progress and Tips
 
-- **Home** has an All / Blitz / Rapid / Daily switch, remembered in the browser and shared
-  with Progress. It ranks my mistakes and blunders by kind (hanging pieces, missed wins,
+- **Home** has an All / Blitz / Rapid / Daily switch drawn as clock faces with the number of
+  analysed games in each, remembered in the browser and shared with Progress. A heat map
+  (`src/insights/heatmap.ts`, `src/components/HeatBoard.tsx`) shows the squares where my
+  mistakes and blunders most often left a piece to be taken. Home ranks my mistakes and blunders by kind (hanging pieces, missed wins,
   walking into forks, pins and skewers, mates, longer-range mistakes) by the win% points
   they cost per game, with a tip fitted to the time control, the worst example and a link
-  to practice; then endgame and clock summaries (no clock card for Daily).
+  to practice; gauges for accuracy, wins converted and errors when rushed; a strip of the
+  ten latest games (bar height is accuracy, colour is the result); then endgame and clock
+  summaries (no clock card for Daily).
 - **Progress** shows, per time control, recent figures (the last 30 days played against
   the games before) and weekly charts of accuracy, blunders a game and time trouble, plus
   what cost most recently. Charts are plain SVG (`src/components/charts.tsx`) with a
@@ -167,6 +175,15 @@ npm run dev                  # local mode, no accounts needed
 - **Tips** are short Markdown notes in `src/tips/`, linked from Home, Openings, the clock
   and endgame cards and the review explanations. Opened from Home or a review, a tip also
   shows a line for that time control (`src/tips/timeNotes.ts`).
+
+## Look ("Night study")
+
+A dark theme: deep slate background, ivory text, forest-green board and charts, amber for
+what to look at. Text is Space Grotesk, figures and moves are JetBrains Mono; both are
+bundled with the app (`@fontsource` packages), so nothing loads from a font server. The
+colours are CSS variables at the top of `src/index.css`; the board colours are in
+`src/components/boardTheme.ts`. On a wide screen the navigation sits in the top bar; on a
+phone it is a tab bar at the bottom.
 
 ## Lichess explorer
 

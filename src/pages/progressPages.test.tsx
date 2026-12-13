@@ -62,16 +62,16 @@ describe('Home time control', () => {
   it('fits the tips to the chosen time control and remembers the choice', async () => {
     renderAt('/', await analysedStore(), <Route path="/" element={<DashboardPage />} />)
     expect(await screen.findByRole('heading', { name: 'What to work on' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: /^All \(\d+ games?\)$/ })).toHaveAttribute('aria-pressed', 'true')
     const user = userEvent.setup()
 
-    await user.click(screen.getByRole('button', { name: 'Blitz' }))
+    await user.click(screen.getByRole('button', { name: /^Blitz \(\d+ games?\)$/ }))
     expect(screen.getByText(/^In Blitz, check every check your opponent has/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Read the tip' })).toHaveAttribute('href', '/tips/king-safety?tc=blitz')
     expect(screen.getByRole('heading', { name: 'Clock' })).toBeInTheDocument()
     expect(localStorage.getItem('kingsac.timeFilter')).toBe('blitz')
 
-    await user.click(screen.getByRole('button', { name: 'Daily' }))
+    await user.click(screen.getByRole('button', { name: /^Daily \(\d+ games?\)$/ }))
     expect(screen.getByText(/No analysed Daily games yet/)).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'What to work on' })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Clock' })).not.toBeInTheDocument()
@@ -81,7 +81,7 @@ describe('Home time control', () => {
     localStorage.setItem('kingsac.timeFilter', 'rapid')
     renderAt('/', await analysedStore(), <Route path="/" element={<DashboardPage />} />)
     expect(await screen.findByText(/No analysed Rapid games yet/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Rapid' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: /^Rapid \(\d+ games?\)$/ })).toHaveAttribute('aria-pressed', 'true')
   })
 })
 

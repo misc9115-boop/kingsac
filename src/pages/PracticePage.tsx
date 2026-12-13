@@ -368,7 +368,7 @@ export function PracticePage({
     const move = movesByKey.get(item.key)
     const next = () => setPosition((p) => p + 1)
     return (
-      <section className="stack practice-session">
+      <section className="stack practice-session wide">
         <h1>
           Practice <span className="muted small">{position + 1} of {queue.length}</span>
         </h1>

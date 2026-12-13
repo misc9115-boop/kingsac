@@ -16,9 +16,16 @@ export function Layout() {
   return (
     <div className="shell">
       <header className="topbar">
-        <NavLink to="/" className="brand">
-          kingsac
+        <NavLink to="/" className="brand" aria-label="kingsac home">
+          king<span>sac</span>
         </NavLink>
+        <nav className="tabbar" aria-label="Main">
+          {NAV.map((item) => (
+            <NavLink key={item.to} to={item.to} end={item.end}>
+              {item.label}
+            </NavLink>
+          ))}
+        </nav>
         <div className="topbar-actions">
           <NavLink to="/tips">Tips</NavLink>
           <NavLink to="/settings">Settings</NavLink>
@@ -36,13 +43,6 @@ export function Layout() {
       <main className="content">
         <Outlet />
       </main>
-      <nav className="tabbar" aria-label="Main">
-        {NAV.map((item) => (
-          <NavLink key={item.to} to={item.to} end={item.end}>
-            {item.label}
-          </NavLink>
-        ))}
-      </nav>
     </div>
   )
 }

@@ -1,6 +1,7 @@
 import { Chess, type Square } from 'chess.js'
 import { useMemo, useState } from 'react'
 import { Chessboard } from 'react-chessboard'
+import { BOARD_THEME, HIGHLIGHT } from './boardTheme'
 
 export interface BoardArrow {
   from: string
@@ -8,7 +9,7 @@ export interface BoardArrow {
   color: 'good' | 'bad'
 }
 
-const ARROW_COLOR = { good: 'rgba(30, 140, 70, 0.85)', bad: 'rgba(200, 40, 40, 0.8)' }
+const ARROW_COLOR = { good: 'rgba(111, 194, 166, 0.9)', bad: 'rgba(240, 123, 107, 0.85)' }
 
 // A board I can move on, by dragging or by tapping a piece and then a square.
 // Only legal moves for the side to move are passed on, as UCI; a pawn reaching
@@ -57,14 +58,14 @@ export function PlayBoard({
 
   const squareStyles: Record<string, React.CSSProperties> = {}
   if (lastMove) {
-    squareStyles[lastMove.slice(0, 2)] = { background: 'rgba(255, 210, 0, 0.35)' }
-    squareStyles[lastMove.slice(2, 4)] = { background: 'rgba(255, 210, 0, 0.5)' }
+    squareStyles[lastMove.slice(0, 2)] = HIGHLIGHT.from
+    squareStyles[lastMove.slice(2, 4)] = HIGHLIGHT.to
   }
   if (selected) {
-    squareStyles[selected] = { background: 'rgba(30, 140, 70, 0.45)' }
+    squareStyles[selected] = { background: 'rgba(111, 194, 166, 0.6)' }
     for (const m of chess.moves({ square: selected as Square, verbose: true })) {
       squareStyles[m.to] = {
-        background: 'radial-gradient(circle, rgba(30, 140, 70, 0.5) 22%, transparent 24%)',
+        background: 'radial-gradient(circle, rgba(20, 23, 28, 0.45) 22%, transparent 24%)',
       }
     }
   }
@@ -82,6 +83,7 @@ export function PlayBoard({
           onSquareClick: ({ square }) => clickSquare(square),
           arrows: arrows.map((a) => ({ startSquare: a.from, endSquare: a.to, color: ARROW_COLOR[a.color] })),
           squareStyles,
+          ...BOARD_THEME,
         }}
       />
     </div>

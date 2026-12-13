@@ -1,7 +1,8 @@
+import { useId } from 'react'
 import { winPercent } from '../analysis/winPercent'
 import type { Color, EngineScore, MoveLabel } from '../data/types'
 
-const WIDTH = 600
+const WIDTH = 1000
 const HEIGHT = 120
 
 export interface GraphMark {
@@ -27,6 +28,7 @@ export function EvalGraph({
   onSelect: (index: number) => void
   upTo?: number
 }) {
+  const hatchId = `hatch${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   if (evals.length < 2) return null
   const last = Math.max(0, Math.min(evals.length - 1, upTo ?? evals.length - 1))
   const span = evals.length - 1
@@ -54,7 +56,14 @@ export function EvalGraph({
       aria-label={`Your winning chances through the game, now ${Math.round(mine[current] ?? 50)}%`}
       onClick={pick}
     >
+      <defs>
+        <pattern id={hatchId} width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width="8" height="8" className="eval-hatch-bg" />
+          <line x1="0" y1="0" x2="0" y2="8" className="eval-hatch-line" />
+        </pattern>
+      </defs>
       <rect x="0" y="0" width={WIDTH} height={HEIGHT} className="eval-bg" />
+      {last < span && <rect x={x(last)} y="0" width={WIDTH - x(last)} height={HEIGHT} fill={`url(#${hatchId})`} />}
       <path d={area} className="eval-area" />
       <line x1="0" x2={WIDTH} y1={HEIGHT / 2} y2={HEIGHT / 2} className="eval-mid" />
       <path d={line} className="eval-line" vectorEffect="non-scaling-stroke" />

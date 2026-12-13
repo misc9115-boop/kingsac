@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Chessboard } from 'react-chessboard'
 import { Link, useSearchParams } from 'react-router'
 import { explainMove, primaryTag } from '../analysis/explain'
@@ -6,6 +6,7 @@ import { opponentGift, summarizeGame, type GameSummary, type SummaryPoint } from
 import { LABEL_THRESHOLDS } from '../analysis/winPercent'
 import { parseGamePgn } from '../chess/pgn'
 import { timeControlLabel } from '../chesscom/convert'
+import { BOARD_THEME, HIGHLIGHT } from '../components/boardTheme'
 import { EvalGraph } from '../components/EvalGraph'
 import { useStore } from '../data/context'
 import type { GameAnalysis, GameRecord, MoveRecord } from '../data/types'
@@ -13,6 +14,14 @@ import { moveNumber } from '../lib/format'
 import { GROUP_OF, GROUP_TEXT } from '../insights/weaknesses'
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
+
+const LABEL_NAME: Record<MoveRecord['label'], string> = {
+  best: 'Best',
+  good: 'Good',
+  inaccuracy: 'Inaccuracy',
+  mistake: 'Mistake',
+  blunder: 'Blunder',
+}
 
 const LABEL_GLYPH: Partial<Record<MoveRecord['label'], string>> = {
   inaccuracy: '?!',
@@ -152,6 +161,18 @@ function Review({ url, startAt }: { url: string; startAt: number }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [go, index])
 
+  // Keep the current move in view inside the scrolling move list, without moving the page.
+  const listRef = useRef<HTMLOListElement>(null)
+  useEffect(() => {
+    const list = listRef.current
+    const current = list?.querySelector<HTMLElement>('[aria-current="true"]')
+    if (!list || !current) return
+    const top = current.offsetTop
+    if (top < list.scrollTop || top + current.offsetHeight > list.scrollTop + list.clientHeight) {
+      list.scrollTop = top - list.clientHeight / 2
+    }
+  }, [index])
+
   if (error) return <p role="alert" className="error">{error}</p>
   if (!loaded || loaded.url !== url) return <p className="status">Loading…</p>
   if (!game) {
@@ -188,17 +209,17 @@ function Review({ url, startAt }: { url: string; startAt: number }) {
   const arrows =
     showBetter && record
       ? [
-          { startSquare: record.uci.slice(0, 2), endSquare: record.uci.slice(2, 4), color: 'rgba(200, 40, 40, 0.8)' },
+          { startSquare: record.uci.slice(0, 2), endSquare: record.uci.slice(2, 4), color: 'rgba(240, 123, 107, 0.85)' },
           ...(record.bestMove
-            ? [{ startSquare: record.bestMove.slice(0, 2), endSquare: record.bestMove.slice(2, 4), color: 'rgba(30, 140, 70, 0.85)' }]
+            ? [{ startSquare: record.bestMove.slice(0, 2), endSquare: record.bestMove.slice(2, 4), color: 'rgba(111, 194, 166, 0.9)' }]
             : []),
         ]
       : []
   const squareStyles: Record<string, React.CSSProperties> =
     selected && !showBetter
       ? {
-          [selected.uci.slice(0, 2)]: { background: 'rgba(255, 210, 0, 0.35)' },
-          [selected.uci.slice(2, 4)]: { background: 'rgba(255, 210, 0, 0.5)' },
+          [selected.uci.slice(0, 2)]: HIGHLIGHT.from,
+          [selected.uci.slice(2, 4)]: HIGHLIGHT.to,
         }
       : {}
 
@@ -209,6 +230,9 @@ function Review({ url, startAt }: { url: string; startAt: number }) {
     pairs[pairs.length - 1][m.color] = i + 1
   })
   const toGo = last - shownUpTo
+  const myMovesSoFar = [...byPly.values()].filter((m) => m.ply <= index)
+  const mistakesSoFar = myMovesSoFar.filter((m) => m.label === 'mistake' || m.label === 'blunder').length
+  const totalMoves = Math.ceil(last / 2)
 
   function moveButton(position: number | undefined) {
     if (position === undefined) return <span />
@@ -228,24 +252,30 @@ function Review({ url, startAt }: { url: string; startAt: number }) {
   }
 
   return (
-    <section className="review">
-      <h1>
-        vs {game.oppName} <span className={`result result-${game.result}`}>{game.result}</span>
-      </h1>
-      <p className="muted small">
-        {game.openingName ?? game.eco ?? 'Unknown opening'} · {timeControlLabel(game.timeControl)} ·{' '}
-        {game.myColor === 'white' ? 'White' : 'Black'}
-        {game.accuracy != null && ` · accuracy ${Math.round(game.accuracy)}%`} ·{' '}
-        <a href={game.url} target="_blank" rel="noreferrer">
-          chess.com
-        </a>
-      </p>
+    <section className="review wide stack-lg">
+      <div className="review-head">
+        <h1>
+          vs {game.oppName} <span className={`result result-${game.result}`}>{game.result}</span>
+        </h1>
+        <ul className="chips" aria-label="About this game">
+          <li className="chip">{timeControlLabel(game.timeControl)}</li>
+          <li className="chip">{game.myColor === 'white' ? 'White' : 'Black'}</li>
+          <li className="chip">{game.openingName ?? game.eco ?? 'Unknown opening'}</li>
+          {game.accuracy != null && <li className="chip">Accuracy {Math.round(game.accuracy)}%</li>}
+          <li>
+            <a className="chip chip-link" href={game.url} target="_blank" rel="noreferrer">
+              chess.com
+            </a>
+          </li>
+        </ul>
+      </div>
 
       <div className="review-layout">
         <div className="board-column">
           <div className="board">
             <Chessboard
               options={{
+                ...BOARD_THEME,
                 id: 'review',
                 position: boardFen,
                 boardOrientation: game.myColor,
@@ -276,16 +306,24 @@ function Review({ url, startAt }: { url: string; startAt: number }) {
               »
             </button>
           </div>
-          {analysis && (
-            <EvalGraph
-              evals={analysis.evals}
-              myColor={game.myColor}
-              current={index}
-              marks={[...byPly.values()].map((m) => ({ ply: m.ply, label: m.label }))}
-              onSelect={go}
-              upTo={shownUpTo}
-            />
+          <div className="review-moves">
+          {pairs.length > 0 && (
+            <ol className="move-list" aria-label="Moves" ref={listRef}>
+              {pairs.map((p) => (
+                <li key={p.number}>
+                  <span className="move-number">{p.number}.</span>
+                  {moveButton(p.white)}
+                  {moveButton(p.black)}
+                </li>
+              ))}
+            </ol>
           )}
+          {toGo > 0 && (
+            <p className="muted small">
+              {toGo} {toGo === 1 ? 'move' : 'moves'} to go{analysis ? ' before the summary' : ''}.
+            </p>
+          )}
+          </div>
         </div>
 
         <div className="side-column stack">
@@ -309,10 +347,30 @@ function Review({ url, startAt }: { url: string; startAt: number }) {
               </>
             ) : (
               <>
-                <h2>
-                  {moveNumber(selected.ply)} {selected.san}
-                  {record && LABEL_GLYPH[record.label]}
-                </h2>
+                <div className="coach-head">
+                  <h2 className="coach-move">
+                    {moveNumber(selected.ply)} {selected.san}
+                    {record && LABEL_GLYPH[record.label]}
+                  </h2>
+                  <span className={`chip label-chip chip-${record?.label ?? 'opponent'}`}>
+                    {record ? LABEL_NAME[record.label] : 'Opponent'}
+                  </span>
+                </div>
+                {record && (
+                  <div className="readout" aria-label={`Your winning chances went from ${pct(record.winBefore)} to ${pct(record.winAfter)}`}>
+                    <div>
+                      <span className="eyebrow">Before</span>
+                      <span className="readout-value">{pct(record.winBefore)}</span>
+                    </div>
+                    <svg width="42" height="16" viewBox="0 0 42 16" aria-hidden="true">
+                      <path d="M2 8h34M30 2l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2" />
+                    </svg>
+                    <div className="readout-after">
+                      <span className="eyebrow">After</span>
+                      <span className={`readout-value label-${record.label}`}>{pct(record.winAfter)}</span>
+                    </div>
+                  </div>
+                )}
                 {!record && <p className="muted">Your opponent's move.</p>}
                 {gift && giftSize >= LABEL_THRESHOLDS.mistake && (
                   <p className="tip">
@@ -323,15 +381,12 @@ function Review({ url, startAt }: { url: string; startAt: number }) {
                 )}
                 {explanation && <p className={`label-${record!.label}`}><strong>{explanation.title}</strong></p>}
                 {explanation?.lines.map((line, i) => <p key={i}>{line}</p>)}
-                {explanation?.better && <p>{explanation.better}</p>}
+                {explanation?.better && <p className="better-line">{explanation.better}</p>}
                 {explanation?.tip && (
                   <p className="tip">
                     Tip: {explanation.tip}{' '}
                     <Link to={`/tips/${GROUP_TEXT[GROUP_OF[primaryTag(record?.tags)]].tipId}${tipQuery}`}>More</Link>
                   </p>
-                )}
-                {record?.timeSpentMs != null && (
-                  <p className="muted small">Time spent: {(record.timeSpentMs / 1000).toFixed(1)} s</p>
                 )}
                 {isMistake && record.bestMove && (
                   <button type="button" className="secondary" onClick={() => setShowBetter((v) => !v)}>
@@ -342,26 +397,55 @@ function Review({ url, startAt }: { url: string; startAt: number }) {
             )}
           </div>
 
+          {analysis && (
+            <div className="stat-tiles">
+              <div className="stat-tile">
+                <span className="eyebrow">Your moves</span>
+                <span className="stat-value">{myMovesSoFar.length}</span>
+              </div>
+              <div className="stat-tile">
+                <span className="eyebrow">Mistakes so far</span>
+                <span className={`stat-value ${mistakesSoFar > 0 ? 'label-mistake' : ''}`}>{mistakesSoFar}</span>
+              </div>
+              <div className="stat-tile">
+                <span className="eyebrow">Time on it</span>
+                <span className="stat-value">
+                  {record?.timeSpentMs != null ? `${(record.timeSpentMs / 1000).toFixed(1)}s` : '–'}
+                </span>
+              </div>
+            </div>
+          )}
+
           {summary && <SummaryCard summary={summary} result={game.result} onGo={go} tipQuery={tipQuery} />}
 
-          {pairs.length > 0 && (
-            <ol className="move-list" aria-label="Moves">
-              {pairs.map((p) => (
-                <li key={p.number}>
-                  <span className="move-number">{p.number}.</span>
-                  {moveButton(p.white)}
-                  {moveButton(p.black)}
-                </li>
-              ))}
-            </ol>
-          )}
-          {toGo > 0 && (
-            <p className="muted small">
-              {toGo} {toGo === 1 ? 'move' : 'moves'} to go{analysis ? ' before the summary' : ''}.
-            </p>
-          )}
         </div>
       </div>
+
+      {analysis && (
+        <section className="card timeline" aria-label="Timeline">
+          <div className="timeline-head">
+            <span className="eyebrow">
+              Your winning chances · move {Math.ceil(index / 2)} of {totalMoves}
+            </span>
+            <span className="eyebrow">
+              {toGo > 0 ? `${toGo} half-${toGo === 1 ? 'move' : 'moves'} still hidden` : 'Whole game shown'}
+            </span>
+          </div>
+          <EvalGraph
+            evals={analysis.evals}
+            myColor={game.myColor}
+            current={index}
+            marks={[...byPly.values()].map((m) => ({ ply: m.ply, label: m.label }))}
+            onSelect={go}
+            upTo={shownUpTo}
+          />
+          <div className="timeline-axis mono" aria-hidden="true">
+            {[0, 1, 2, 3, 4, 5, 6, 7].map((k) => (
+              <span key={k}>{Math.max(1, Math.round((k / 7) * totalMoves))}</span>
+            ))}
+          </div>
+        </section>
+      )}
     </section>
   )
 }
