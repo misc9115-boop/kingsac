@@ -1,12 +1,14 @@
-import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
-import { Chessboard } from 'react-chessboard'
+import { Chess } from 'chess.js'
+import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { explainMove, primaryTag } from '../analysis/explain'
 import { opponentGift, summarizeGame, type GameSummary, type SummaryPoint } from '../analysis/gameSummary'
 import { LABEL_THRESHOLDS } from '../analysis/winPercent'
-import { parseGamePgn, type ParsedMove } from '../chess/pgn'
+import { parseGamePgn } from '../chess/pgn'
 import { timeControlLabel } from '../chesscom/convert'
-import { BOARD_THEME, HIGHLIGHT } from '../components/boardTheme'
+import { PlayBoard, type BoardArrow } from '../components/PlayBoard'
+import { useLineEval, type LineEngine, type LineEval } from '../components/useLineEval'
+import { startBrowserEngine } from '../engine/browserEngine'
 import { EvalGraph } from '../components/EvalGraph'
 import { useStore } from '../data/context'
 import type { Color, GameAnalysis, GameRecord, MoveRecord } from '../data/types'
@@ -37,11 +39,11 @@ interface Loaded {
 }
 
 // A new game or ?ply= link starts the walk-through afresh.
-export function ReviewPage() {
+export function ReviewPage({ startEngine = startBrowserEngine }: { startEngine?: () => Promise<LineEngine> }) {
   const [params] = useSearchParams()
   const url = params.get('game') ?? ''
   const ply = Math.max(0, Number(params.get('ply')) || 0)
-  return <Review key={`${url}|${ply}`} url={url} startAt={ply} />
+  return <Review key={`${url}|${ply}`} url={url} startAt={ply} startEngine={startEngine} />
 }
 
 // Steps closer together than this count as a quick run (an arrow key held down).
@@ -108,52 +110,175 @@ function SummaryCard({
   )
 }
 
+// A line of my own moves tried from a position of the game.
+interface LineMove {
+  uci: string
+  san: string
+  fen: string
+}
+interface Line {
+  from: number // position index in the game the line starts from
+  moves: LineMove[]
+}
+
 // The board only redraws when what it shows changes, not on every render of the page.
+// Any legal move can be played on it, for either side: that starts or extends a line.
 const ReviewBoard = memo(function ReviewBoard({
   fen,
-  move,
+  lastMove,
   record,
   showBetter,
+  hint,
   orientation,
+  onMove,
 }: {
   fen: string
-  move: ParsedMove | null
+  lastMove: string | null
   record: MoveRecord | undefined
   showBetter: boolean
+  hint: string | null // the engine's move in a line, drawn as an arrow
   orientation: Color
+  onMove: (uci: string) => void
 }) {
   const better = showBetter && record
-  const arrows = better
+  const arrows: BoardArrow[] = better
     ? [
-        { startSquare: record.uci.slice(0, 2), endSquare: record.uci.slice(2, 4), color: 'rgba(240, 123, 107, 0.85)' },
+        { from: record.uci.slice(0, 2), to: record.uci.slice(2, 4), color: 'bad' },
         ...(record.bestMove
-          ? [{ startSquare: record.bestMove.slice(0, 2), endSquare: record.bestMove.slice(2, 4), color: 'rgba(111, 194, 166, 0.9)' }]
+          ? [{ from: record.bestMove.slice(0, 2), to: record.bestMove.slice(2, 4), color: 'good' as const }]
           : []),
       ]
-    : []
-  const squareStyles: Record<string, React.CSSProperties> =
-    move && !better
-      ? {
-          [move.uci.slice(0, 2)]: HIGHLIGHT.from,
-          [move.uci.slice(2, 4)]: HIGHLIGHT.to,
-        }
-      : {}
+    : hint
+      ? [{ from: hint.slice(0, 2), to: hint.slice(2, 4), color: 'good' }]
+      : []
   return (
-    <Chessboard
-      options={{
-        ...BOARD_THEME,
-        id: 'review',
-        position: better ? record.fenBefore : fen,
-        boardOrientation: orientation,
-        allowDragging: false,
-        arrows,
-        squareStyles,
-      }}
+    <PlayBoard
+      id="review"
+      fen={better ? record.fenBefore : fen}
+      orientation={orientation}
+      lastMove={better ? null : lastMove}
+      arrows={arrows}
+      onMove={onMove}
     />
   )
 })
 
-function Review({ url, startAt }: { url: string; startAt: number }) {
+// The coach card while trying a line: what the engine makes of the position,
+// its move there, and the moves of the line so far.
+function ExploreCard({
+  line,
+  lineAt,
+  fen,
+  fromLabel,
+  myColor,
+  evaluation,
+  onJump,
+  onPlay,
+  onBack,
+}: {
+  line: Line
+  lineAt: number
+  fen: string
+  fromLabel: string | null
+  myColor: Color
+  evaluation: LineEval | null
+  onJump: (at: number) => void
+  onPlay: (uci: string) => void
+  onBack: () => void
+}) {
+  const current = lineAt > 0 ? line.moves[lineAt - 1] : null
+  const chess = new Chess(fen)
+  const mine = (myColor === 'white' ? 'w' : 'b') === chess.turn()
+  const over = chess.isCheckmate()
+    ? mine
+      ? 'Checkmate: you are mated in this line.'
+      : 'Checkmate: you win in this line.'
+    : chess.isDraw()
+      ? 'This line ends in a draw.'
+      : null
+  let bestSan: string | null = null
+  if (evaluation?.best) {
+    try {
+      bestSan = new Chess(fen).move({
+        from: evaluation.best.slice(0, 2),
+        to: evaluation.best.slice(2, 4),
+        promotion: evaluation.best[4],
+      }).san
+    } catch {
+      bestSan = null
+    }
+  }
+  const ply = (k: number) => line.from + k + 1 // ply of the k-th move of the line
+  return (
+    <div className="card stack coach explore" aria-live="polite">
+      <div className="coach-head">
+        <h2 className="coach-move">{current ? `${moveNumber(ply(lineAt - 1))} ${current.san}` : 'Your line'}</h2>
+        <span className="chip label-chip chip-explore">Trying a line</span>
+      </div>
+      <p className="muted small">
+        Your own moves from {fromLabel ? `after ${fromLabel}` : 'the start'}. Move pieces for either side; the game
+        itself is not changed.
+      </p>
+      {over ? (
+        <p className="readout-note">{over}</p>
+      ) : evaluation?.error ? (
+        <p role="alert" className="error">
+          The engine could not check this position: {evaluation.error}
+        </p>
+      ) : (
+        <div className="readout readout-single" aria-label="Engine check of this position">
+          <div>
+            <span className="eyebrow">Your winning chances</span>
+            <span className="readout-value">{evaluation && evaluation.win !== null ? `${Math.round(evaluation.win)}%` : '…'}</span>
+          </div>
+          <div className="readout-after">
+            <span className="eyebrow">Engine's move</span>
+            <span className="readout-value readout-move">{evaluation ? (bestSan ?? '–') : '…'}</span>
+          </div>
+        </div>
+      )}
+      {!over && !evaluation && <p className="muted small">The engine is checking this position…</p>}
+      {bestSan && evaluation?.best && (
+        <button type="button" className="secondary" onClick={() => onPlay(evaluation.best!)}>
+          Play the engine's move ({bestSan})
+        </button>
+      )}
+      <ol className="line-moves" aria-label="Your line">
+        <li>
+          <button type="button" className="move" aria-current={lineAt === 0 ? 'true' : undefined} onClick={() => onJump(0)}>
+            {fromLabel ? `after ${fromLabel}` : 'start'}
+          </button>
+        </li>
+        {line.moves.map((m, k) => (
+          <li key={k}>
+            <button
+              type="button"
+              className="move"
+              aria-current={lineAt === k + 1 ? 'true' : undefined}
+              onClick={() => onJump(k + 1)}
+            >
+              {ply(k) % 2 === 1 || k === 0 ? `${moveNumber(ply(k))} ` : ''}
+              {m.san}
+            </button>
+          </li>
+        ))}
+      </ol>
+      <button type="button" className="link-button small" onClick={onBack}>
+        Leave this line
+      </button>
+    </div>
+  )
+}
+
+function Review({
+  url,
+  startAt,
+  startEngine,
+}: {
+  url: string
+  startAt: number
+  startEngine: () => Promise<LineEngine>
+}) {
   const store = useStore()
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -165,6 +290,9 @@ function Review({ url, startAt }: { url: string; startAt: number }) {
   // True while steps come faster than QUICK_STEP_MS apart (an arrow key held down).
   const [quick, setQuick] = useState(false)
   const lastStepAt = useRef(0)
+  // A line of my own moves, and how far along it the board is (0 = where it starts).
+  const [line, setLine] = useState<Line | null>(null)
+  const [lineAt, setLineAt] = useState(0)
 
   useEffect(() => {
     Promise.all([store.getGame(url), store.getAnalysis(url)])
@@ -201,19 +329,52 @@ function Review({ url, startAt }: { url: string; startAt: number }) {
       setIndex(j)
       setReached((r) => Math.max(r, j))
       setShowBetter(false)
+      setLine(null)
     },
     [fens.length],
   )
 
+  const lineFen = line ? (lineAt === 0 ? fens[line.from] : line.moves[lineAt - 1].fen) : null
+  const lineEval = useLineEval(lineFen, loaded?.game?.myColor ?? 'white', startEngine)
+
+  // A move played on the board: it starts a line from the position shown, or
+  // carries on the line from where it is (dropping any moves after that point).
+  const play = (uci: string) => {
+    const better = showBetter && index > 0
+    const from = line ? line.from : better ? index - 1 : index
+    const kept = line ? line.moves.slice(0, lineAt) : []
+    const chess = new Chess(kept.length ? kept[kept.length - 1].fen : fens[from])
+    let san: string
+    try {
+      san = chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }).san
+    } catch {
+      return
+    }
+    setLine({ from, moves: [...kept, { uci, san, fen: chess.fen() }] })
+    setLineAt(kept.length + 1)
+    setShowBetter(false)
+  }
+  const playRef = useRef(play)
+  useLayoutEffect(() => {
+    playRef.current = play
+  })
+  const onBoardMove = useCallback((uci: string) => playRef.current(uci), [])
+
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return
+      if (line) {
+        if (e.key === 'ArrowLeft') setLineAt((a) => Math.max(0, a - 1))
+        else if (e.key === 'ArrowRight') setLineAt((a) => Math.min(line.moves.length, a + 1))
+        else if (e.key === 'Escape') setLine(null)
+        return
+      }
       if (e.key === 'ArrowLeft') go(index - 1)
       else if (e.key === 'ArrowRight') go(index + 1)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [go, index])
+  }, [go, index, line])
 
   // During a quick run of steps the board follows at a lower priority, so the
   // steps become fewer board updates instead of one animation per step. (Each
@@ -320,14 +481,56 @@ function Review({ url, startAt }: { url: string; startAt: number }) {
       <div className="review-layout">
         <div className="board-column">
           <div className="board">
-            <ReviewBoard
-              fen={fens[boardIndex]}
-              move={boardMove}
-              record={boardMove ? byPly.get(boardMove.ply) : undefined}
-              showBetter={boardShowBetter}
-              orientation={game.myColor}
-            />
+            {line ? (
+              <ReviewBoard
+                fen={lineFen!}
+                lastMove={lineAt > 0 ? line.moves[lineAt - 1].uci : line.from > 0 ? parsed.moves[line.from - 1].uci : null}
+                record={undefined}
+                showBetter={false}
+                hint={lineEval?.best ?? null}
+                orientation={game.myColor}
+                onMove={onBoardMove}
+              />
+            ) : (
+              <ReviewBoard
+                fen={fens[boardIndex]}
+                lastMove={boardMove?.uci ?? null}
+                record={boardMove ? byPly.get(boardMove.ply) : undefined}
+                showBetter={boardShowBetter}
+                hint={null}
+                orientation={game.myColor}
+                onMove={onBoardMove}
+              />
+            )}
           </div>
+          {line ? (
+            <div className="board-controls">
+              <button type="button" className="secondary" onClick={() => setLineAt(0)} aria-label="Start of your line">
+                «
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => setLineAt((a) => Math.max(0, a - 1))}
+                aria-label="Back one move in your line"
+                disabled={lineAt === 0}
+              >
+                ‹
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => setLineAt((a) => Math.min(line.moves.length, a + 1))}
+                aria-label="Forward one move in your line"
+                disabled={lineAt === line.moves.length}
+              >
+                ›
+              </button>
+              <button type="button" className="board-back" onClick={() => setLine(null)}>
+                Back to the game
+              </button>
+            </div>
+          ) : (
           <div className="board-controls">
             <button type="button" className="secondary" onClick={() => go(0)} aria-label="Start">
               «
@@ -349,6 +552,8 @@ function Review({ url, startAt }: { url: string; startAt: number }) {
               »
             </button>
           </div>
+          )}
+          {!line && <p className="muted small board-hint">Move a piece to try your own line from here.</p>}
           <div className="review-moves">
           {pairs.length > 0 && (
             <ol className="move-list" aria-label="Moves" ref={listRef}>
@@ -379,6 +584,19 @@ function Review({ url, startAt }: { url: string; startAt: number }) {
             </div>
           )}
 
+          {line ? (
+            <ExploreCard
+              line={line}
+              lineAt={lineAt}
+              fen={lineFen!}
+              fromLabel={line.from > 0 ? `${moveNumber(line.from)} ${parsed.moves[line.from - 1].san}` : null}
+              myColor={game.myColor}
+              evaluation={lineEval}
+              onJump={setLineAt}
+              onPlay={onBoardMove}
+              onBack={() => setLine(null)}
+            />
+          ) : (
           <div className="card stack coach" aria-live="polite">
             {!selected ? (
               <>
@@ -439,6 +657,7 @@ function Review({ url, startAt }: { url: string; startAt: number }) {
               </>
             )}
           </div>
+          )}
 
           {analysis && (
             <div className="stat-tiles">

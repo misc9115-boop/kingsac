@@ -156,6 +156,13 @@ npm run dev                  # local mode, no accounts needed
   tiles below count my moves and mistakes so far and the time spent on the move. Under the
   board and the coach a full-width win% timeline is the way around the game: click it to
   jump, and the part not yet reached is hatched.
+- Trying my own line: from any position in the review, drag or click a piece (either side)
+  to play a different move. When "Show the better move" is on, the line starts from the
+  position before my move instead. The game itself is not changed. Each position in the line
+  is checked by Stockfish (depth 14, `src/components/useLineEval.ts`): the card shows my
+  winning chances and the engine's move, which is also drawn as an arrow, and "Play the
+  engine's move" plays it. The line's moves are listed and can be clicked; ← / → step
+  through the line, and Esc or "Back to the game" leaves it.
 
 ## Home, Progress and Tips
 

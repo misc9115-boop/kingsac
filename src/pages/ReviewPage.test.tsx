@@ -11,16 +11,36 @@ import { fakeEngine } from '../test/fakeEngine'
 import { ReviewPage } from './ReviewPage'
 
 // The real board needs layout APIs jsdom lacks; show the position as text.
+// A move typed into the form is dropped on the board, as a drag would be.
 vi.mock('react-chessboard', () => ({
-  Chessboard: ({ options }: { options: { position: string } }) => <div data-testid="board">{options.position}</div>,
+  Chessboard: ({
+    options,
+  }: {
+    options: { position: string; onPieceDrop?: (a: { sourceSquare: string; targetSquare: string }) => boolean }
+  }) => (
+    <div>
+      <div data-testid="board">{options.position}</div>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          const input = e.currentTarget.elements.namedItem('move') as HTMLInputElement
+          options.onPieceDrop?.({ sourceSquare: input.value.slice(0, 2), targetSquare: input.value.slice(2, 4) })
+          input.value = ''
+        }}
+      >
+        <input name="move" aria-label="Move" />
+        <button type="submit">Play</button>
+      </form>
+    </div>
+  ),
 }))
 
-function renderReview(store: DataStore, url: string, ply?: number) {
+function renderReview(store: DataStore, url: string, ply?: number, engine = fakeEngine()) {
   render(
     <MemoryRouter initialEntries={[`/review?game=${encodeURIComponent(url)}${ply ? `&ply=${ply}` : ''}`]}>
       <StoreContext.Provider value={store}>
         <Routes>
-          <Route path="/review" element={<ReviewPage />} />
+          <Route path="/review" element={<ReviewPage startEngine={async () => engine} />} />
         </Routes>
       </StoreContext.Provider>
     </MemoryRouter>,
@@ -116,5 +136,45 @@ describe('ReviewPage', () => {
   it('says when the game is unknown', async () => {
     renderReview(memoryStore(), 'nope')
     expect(await screen.findByText(/not in your imported games/)).toBeInTheDocument()
+  })
+
+  it('lets me try my own moves from a position and checks them with the engine', async () => {
+    const engine = fakeEngine()
+    renderReview(await analysedStore(), 'g1', 2, engine)
+    const user = userEvent.setup()
+    expect(await screen.findByRole('heading', { name: '1... e5' })).toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('Move'), 'g1f3')
+    await user.click(screen.getByRole('button', { name: 'Play' }))
+    expect(screen.getByRole('heading', { name: '2. Nf3' })).toBeInTheDocument()
+    expect(screen.getByText('Trying a line')).toBeInTheDocument()
+    expect(screen.getByTestId('board')).toHaveTextContent('rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b')
+    // The engine is asked about the line's position; a level score is 50% for me.
+    expect(await screen.findByText('50%')).toBeInTheDocument()
+    expect(engine.asked).toContain('rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2')
+
+    // The engine's move can be played to carry the line on.
+    await user.click(await screen.findByRole('button', { name: /^Play the engine's move/ }))
+    expect(screen.getByRole('list', { name: 'Your line' })).toHaveTextContent('2. Nf3')
+    expect(screen.getByRole('heading', { name: /^2\.\.\. / })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Back one move in your line' }))
+    expect(screen.getByRole('heading', { name: '2. Nf3' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Back to the game' }))
+    expect(screen.getByRole('heading', { name: '1... e5' })).toBeInTheDocument()
+    expect(screen.getByTestId('board')).toHaveTextContent('rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w')
+    // Nothing of the game past where I was got shown.
+    expect(screen.queryByRole('button', { name: 'Bc4' })).not.toBeInTheDocument()
+  })
+
+  it('tries a line from the better move instead of my mistake', async () => {
+    renderReview(await analysedStore(), 'g1', 6)
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Show the better move' }))
+    await user.type(screen.getByLabelText('Move'), 'g7g6')
+    await user.click(screen.getByRole('button', { name: 'Play' }))
+    expect(screen.getByRole('heading', { name: '3... g6' })).toBeInTheDocument()
+    expect(screen.getByText(/from after 3\. Qh5/)).toBeInTheDocument()
   })
 })
