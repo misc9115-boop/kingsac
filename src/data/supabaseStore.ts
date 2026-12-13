@@ -370,7 +370,10 @@ export const supabaseStore: DataStore = {
   async savePracticeItems(items) {
     if (items.length === 0) return
     const userId = await currentUserId()
-    check(await supabase.from('practice_items').upsert(items.map((i) => practiceToRow(i, userId))))
+    // The first visit can create a puzzle for every past mistake: send them in batches.
+    for (let i = 0; i < items.length; i += 500) {
+      check(await supabase.from('practice_items').upsert(items.slice(i, i + 500).map((item) => practiceToRow(item, userId))))
+    }
   },
 
   async deletePracticeItems(keys) {
