@@ -12,15 +12,6 @@ function ComingSoon({ title, phase, children }: { title: string; phase: number; 
   )
 }
 
-export function Practice() {
-  return (
-    <ComingSoon title="Practice" phase={6}>
-      Puzzles built from your own blunders, extra Lichess puzzles for your weakest tactics,
-      and opening drills, all with spaced repetition.
-    </ComingSoon>
-  )
-}
-
 export function Progress() {
   return (
     <ComingSoon title="Progress" phase={7}>

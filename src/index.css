@@ -629,3 +629,49 @@ table.explorer tr.mine td {
   display: grid;
   gap: 0.5rem;
 }
+
+/* Practice */
+.content:has(.practice-session) {
+  max-width: 72rem;
+}
+.trainer {
+  display: grid;
+  gap: 1rem;
+}
+@media (min-width: 900px) {
+  .trainer {
+    grid-template-columns: minmax(0, 520px) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+.good {
+  color: var(--accent);
+  font-weight: 600;
+}
+.line-options {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.line-options li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.line-options li > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.theme-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.practice-session h1 {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+}

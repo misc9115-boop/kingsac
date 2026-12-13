@@ -6,8 +6,9 @@ into practice.
 
 - Stack: React + Vite + TypeScript, Supabase (database and login), Cloudflare Pages (hosting).
 - Cost: $0, on free plans.
-- Status: phase 5 of 7 (import, engine analysis, game review with explanations, openings,
-  endgames, clock use and the Lichess explorer done; practice puzzles next).
+- Status: phase 6 of 7 (import, engine analysis, game review with explanations, openings,
+  endgames, clock use, the Lichess explorer and practice done; dashboard, progress charts
+  and tips next).
 
 ## Two modes
 
@@ -119,6 +120,24 @@ npm run dev                  # local mode, no accounts needed
 - Stockfish is GPL-3.0 (its licence ships with it as `COPYING.txt`), which is one reason
   this repository is public.
 
+## Practice
+
+- **Puzzles from my games**: every mistake and blunder becomes a "find a better move"
+  position. The engine's move counts, and so does any other move the engine (depth 12, in
+  the browser) rates within 5 win% points of it. Puzzles are keyed by game and move, so
+  re-analysing keeps progress.
+- **Lichess puzzles**: easy puzzles (`/api/puzzle/batch/{theme}?difficulty=easiest`, no
+  sign-in) for the themes behind my most common tactic tags. The whole line has to be
+  played; any mating move also counts. Not yet tried against the real Lichess.
+- **Opening drills**: three slots (White, Black against 1.e4, Black against 1.d4). Each
+  suggests the named lines my games reached at least twice; with too few games it says so
+  and offers a search of the opening list to choose from. A drill plays the other side's
+  moves and takes back a wrong move of mine.
+- **Schedule**: a Leitner schedule (`src/practice/schedule.ts`). A solved item comes back
+  after 1, 3, 7, 16 and then 35 days; a missed one goes back to the start and comes up again
+  in the same session. Up to 10 new items a day, taking turns between kinds.
+- Pawns that reach the last rank on the practice board become queens.
+
 ## Lichess explorer
 
 The Openings screen can show how Lichess players rated under 1400 (Blitz and Rapid) play
@@ -143,8 +162,9 @@ src/
   components/    app shell (top bar, tab bar), analysis panel
   engine/        UCI client and the Web Worker engine
   insights/      opening, endgame and clock summaries over analysed games
-  lichess/       Connect Lichess (OAuth PKCE) and the opening explorer client
+  lichess/       Connect Lichess (OAuth PKCE), the opening explorer and Lichess puzzles
   openings/      the opening list and opening matching
+  practice/      puzzles, opening drills, repertoire and the review schedule
   data/          data interface, IndexedDB and Supabase implementations
   lib/           Supabase client, env checks, settings validation
   pages/         one file per screen

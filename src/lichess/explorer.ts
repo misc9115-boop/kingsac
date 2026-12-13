@@ -48,7 +48,9 @@ export function createExplorer({
   let queue: Promise<unknown> = Promise.resolve()
 
   async function request(url: string, accessToken: string, retried = false): Promise<ExplorerResult> {
-    const response = await doFetch(url, { headers: { Authorization: `Bearer ${accessToken}` } })
+    const response = await doFetch(url, { headers: { Authorization: `Bearer ${accessToken}` } }).catch(() => {
+      throw new ExplorerError('http', 'Could not reach the Lichess explorer. Check the connection and try again.')
+    })
     if (response.status === 429) {
       if (retried) throw new ExplorerError('rate_limited', 'The Lichess explorer is busy; try again in a minute.')
       await sleep(60_000)

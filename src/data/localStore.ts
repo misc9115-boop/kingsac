@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie'
 import type { Settings } from '../lib/settings'
+import type { PracticeItem, Repertoire } from '../practice/types'
 import type { DataStore } from './store'
 import type { GameAnalysis, GameRecord, MoveRecord, SyncState } from './types'
 
@@ -12,6 +13,11 @@ interface SyncStateRow extends SyncState {
   id: 'me'
 }
 
+interface RepertoireRow {
+  id: 'me'
+  repertoire: Repertoire
+}
+
 const EMPTY_SYNC_STATE: SyncState = { doneMonths: [], lastSyncedAt: null }
 
 // The browser's IndexedDB, through Dexie. New tables or indexes go in a new
@@ -22,6 +28,8 @@ export class LocalDb extends Dexie {
   syncState!: EntityTable<SyncStateRow, 'id'>
   analyses!: EntityTable<GameAnalysis, 'gameUrl'>
   moves!: Dexie.Table<MoveRecord, [string, number]>
+  practice!: EntityTable<PracticeItem, 'key'>
+  repertoire!: EntityTable<RepertoireRow, 'id'>
 
   constructor(name = 'kingsac') {
     super(name)
@@ -33,6 +41,10 @@ export class LocalDb extends Dexie {
     this.version(3).stores({
       analyses: 'gameUrl',
       moves: '[gameUrl+ply], gameUrl, label',
+    })
+    this.version(4).stores({
+      practice: 'key, kind, dueAt',
+      repertoire: 'id',
     })
   }
 }
@@ -104,6 +116,26 @@ export function createLocalStore(db: LocalDb = new LocalDb()): DataStore {
     async listMoves({ labels } = {}) {
       if (labels) return db.moves.where('label').anyOf(labels).toArray()
       return db.moves.toArray()
+    },
+
+    async listPracticeItems() {
+      return db.practice.toArray()
+    },
+
+    async savePracticeItems(items) {
+      await db.practice.bulkPut(items)
+    },
+
+    async deletePracticeItems(keys) {
+      await db.practice.bulkDelete(keys)
+    },
+
+    async getRepertoire() {
+      return (await db.repertoire.get('me'))?.repertoire ?? {}
+    },
+
+    async saveRepertoire(repertoire) {
+      await db.repertoire.put({ id: 'me', repertoire })
     },
 
     async getSyncState() {

@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
 import { createLocalStore, LocalDb } from './localStore'
+import { newItem, review } from '../practice/schedule'
 
 let counter = 0
 const freshStore = () => createLocalStore(new LocalDb(`kingsac-test-${counter++}`))
@@ -177,5 +178,25 @@ describe('local store: analysis', () => {
 
   it('has no analysis for a game not analysed', async () => {
     expect(await freshStore().getAnalysis('nope')).toBeNull()
+  })
+})
+
+describe('local store: practice', () => {
+  it('saves, updates and deletes practice items and keeps the repertoire', async () => {
+    const store = createLocalStore(new LocalDb(`practice-${Math.random()}`))
+    const now = new Date('2026-12-13T12:00:00Z')
+    const item = newItem({ key: 'mine:g1#6', kind: 'mine' }, now)
+    await store.savePracticeItems([item, newItem({ key: 'lichess:x', kind: 'lichess' }, now)])
+    await store.savePracticeItems([review(item, true, now)])
+    const items = await store.listPracticeItems()
+    expect(items).toHaveLength(2)
+    expect(items.find((i) => i.key === 'mine:g1#6')?.box).toBe(1)
+    await store.deletePracticeItems(['lichess:x'])
+    expect((await store.listPracticeItems()).map((i) => i.key)).toEqual(['mine:g1#6'])
+
+    expect(await store.getRepertoire()).toEqual({})
+    const repertoire = { white: [{ name: 'Italian Game', eco: 'C50', pgn: '1. e4 e5 2. Nf3 Nc6 3. Bc4' }] }
+    await store.saveRepertoire(repertoire)
+    expect(await store.getRepertoire()).toEqual(repertoire)
   })
 })

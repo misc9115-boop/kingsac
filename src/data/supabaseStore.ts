@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase'
 import type { DataStore } from './store'
 import type { EngineScore, GameAnalysis, GameInsights, GameRecord, MistakeFacts, MoveRecord, TacticTag, TimeClass } from './types'
+import type { PracticeItem, Repertoire } from '../practice/types'
 
 async function currentUserId(): Promise<string> {
   const { data } = await supabase.auth.getSession()
@@ -176,6 +177,53 @@ function toRow(game: GameRecord, userId: string) {
   }
 }
 
+interface PracticeRow {
+  key: string
+  kind: PracticeItem['kind']
+  data: Pick<PracticeItem, 'puzzle' | 'line'>
+  box: number
+  due_at: string
+  attempts: number
+  solved: number
+  last_result: PracticeItem['lastResult']
+  last_seen_at: string | null
+  first_seen_at: string | null
+  created_at: string
+}
+
+function practiceFromRow(row: PracticeRow): PracticeItem {
+  return {
+    key: row.key,
+    kind: row.kind,
+    ...row.data,
+    box: row.box,
+    dueAt: row.due_at,
+    attempts: row.attempts,
+    solved: row.solved,
+    lastResult: row.last_result,
+    lastSeenAt: row.last_seen_at,
+    firstSeenAt: row.first_seen_at,
+    createdAt: row.created_at,
+  }
+}
+
+function practiceToRow(item: PracticeItem, userId: string) {
+  return {
+    user_id: userId,
+    key: item.key,
+    kind: item.kind,
+    data: { puzzle: item.puzzle, line: item.line },
+    box: item.box,
+    due_at: item.dueAt,
+    attempts: item.attempts,
+    solved: item.solved,
+    last_result: item.lastResult,
+    last_seen_at: item.lastSeenAt,
+    first_seen_at: item.firstSeenAt,
+    created_at: item.createdAt,
+  }
+}
+
 // Cloud mode. Row Level Security limits every query to the signed-in user.
 export const supabaseStore: DataStore = {
   async getSettings() {
@@ -312,6 +360,31 @@ export const supabaseStore: DataStore = {
     // moves.game_id -> games is many-to-one, so PostgREST returns one object.
     const rows = check(await query) as unknown as (MoveRow & { games: { url: string } })[]
     return rows.map((r) => moveFromRow(r, r.games.url))
+  },
+
+  async listPracticeItems() {
+    const rows = check(await supabase.from('practice_items').select('*'))
+    return ((rows ?? []) as unknown as PracticeRow[]).map(practiceFromRow)
+  },
+
+  async savePracticeItems(items) {
+    if (items.length === 0) return
+    const userId = await currentUserId()
+    check(await supabase.from('practice_items').upsert(items.map((i) => practiceToRow(i, userId))))
+  },
+
+  async deletePracticeItems(keys) {
+    if (keys.length === 0) return
+    check(await supabase.from('practice_items').delete().in('key', keys))
+  },
+
+  async getRepertoire() {
+    const row = check(await supabase.from('repertoire').select('lines').maybeSingle())
+    return ((row as { lines: Repertoire } | null)?.lines ?? {}) as Repertoire
+  },
+
+  async saveRepertoire(repertoire) {
+    check(await supabase.from('repertoire').upsert({ user_id: await currentUserId(), lines: repertoire }))
   },
 
   async getSyncState() {
