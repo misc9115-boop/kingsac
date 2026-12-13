@@ -15,9 +15,9 @@ vi.mock('react-chessboard', () => ({
   Chessboard: ({ options }: { options: { position: string } }) => <div data-testid="board">{options.position}</div>,
 }))
 
-function renderReview(store: DataStore, url: string) {
+function renderReview(store: DataStore, url: string, ply?: number) {
   render(
-    <MemoryRouter initialEntries={[`/review?game=${encodeURIComponent(url)}`]}>
+    <MemoryRouter initialEntries={[`/review?game=${encodeURIComponent(url)}${ply ? `&ply=${ply}` : ''}`]}>
       <StoreContext.Provider value={store}>
         <Routes>
           <Route path="/review" element={<ReviewPage />} />
@@ -45,27 +45,63 @@ async function analysedStore() {
 }
 
 describe('ReviewPage', () => {
-  it('lists my mistakes and explains one', async () => {
+  it('reveals the game one move at a time and explains my moves as I reach them', async () => {
     renderReview(await analysedStore(), 'g1')
     expect(await screen.findByRole('heading', { name: /vs TestMe/ })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Start of the game' })).toBeInTheDocument()
+    // Nothing from later in the game is shown yet.
+    expect(screen.queryByRole('list', { name: 'Moves' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/Nf6/)).not.toBeInTheDocument()
+    expect(screen.getByText('7 moves to go before the summary.')).toBeInTheDocument()
+
     const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: '3... Nf6??' }))
-    expect(await screen.findByText('Blunder: allowed a checkmate')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Next move' }))
+    expect(screen.getByRole('heading', { name: '1. e4' })).toBeInTheDocument()
+    expect(screen.getByText("Your opponent's move.")).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'e4' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'e5' })).not.toBeInTheDocument()
+
+    for (let i = 0; i < 5; i++) await user.click(screen.getByRole('button', { name: 'Next move' }))
+    expect(screen.getByRole('heading', { name: '3... Nf6??' })).toBeInTheDocument()
+    expect(screen.getByText('Blunder: allowed a checkmate')).toBeInTheDocument()
     expect(screen.getByText('After Nf6, they can force checkmate in 1: Qxf7#.')).toBeInTheDocument()
     expect(screen.getByText('Better was g6 (g6 Qf3).')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Game summary' })).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Show the better move' }))
     expect(screen.getByTestId('board')).toHaveTextContent('r1bqkbnr/pppp1ppp/2n5/4p2Q')
   })
 
-  it('steps through the moves', async () => {
+  it('goes back and returns to the furthest move reached', async () => {
     renderReview(await analysedStore(), 'g1')
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'Next move' }))
-    expect(screen.getByRole('heading', { name: '1. e4' })).toBeInTheDocument()
-    expect(screen.getByText("Your opponent's move.")).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'End' }))
+    for (let i = 0; i < 3; i++) await user.click(await screen.findByRole('button', { name: 'Next move' }))
+    await user.click(screen.getByRole('button', { name: 'Start' }))
+    expect(screen.getByRole('heading', { name: 'Start of the game' })).toBeInTheDocument()
+    // Moves already seen stay in the list.
+    expect(screen.getByRole('button', { name: 'Bc4' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Back to the furthest move you reached' }))
+    expect(screen.getByRole('heading', { name: '2. Bc4' })).toBeInTheDocument()
+  })
+
+  it('sums up the game at the end', async () => {
+    renderReview(await analysedStore(), 'g1')
+    const user = userEvent.setup()
+    for (let i = 0; i < 7; i++) await user.click(await screen.findByRole('button', { name: 'Next move' }))
     expect(screen.getByRole('heading', { name: '4. Qxf7#' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Next move' })).toBeDisabled()
+    expect(screen.getByRole('heading', { name: 'Game summary' })).toBeInTheDocument()
+    expect(screen.getByText(/You lost\. Your moves:/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'What you did well' })).toBeInTheDocument()
+    expect(screen.getByText(/3\.\.\. Nf6 \(blunder\): allowed a checkmate\./)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Go to 3...' }))
+    expect(screen.getByRole('heading', { name: '3... Nf6??' })).toBeInTheDocument()
+  })
+
+  it('opens at the move a link points to', async () => {
+    renderReview(await analysedStore(), 'g1', 6)
+    expect(await screen.findByRole('heading', { name: '3... Nf6??' })).toBeInTheDocument()
   })
 
   it('says when a game is not analysed', async () => {

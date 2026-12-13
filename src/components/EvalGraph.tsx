@@ -10,33 +10,39 @@ export interface GraphMark {
 }
 
 // My win% after every half-move (top = winning for me). Click to jump.
+// With `upTo`, only the positions up to that index are drawn, so the rest of
+// the game stays hidden while you step through it.
 export function EvalGraph({
   evals,
   myColor,
   current,
   marks,
   onSelect,
+  upTo,
 }: {
   evals: EngineScore[] // White's side, one per position
   myColor: Color
   current: number // position index
   marks: GraphMark[]
   onSelect: (index: number) => void
+  upTo?: number
 }) {
   if (evals.length < 2) return null
-  const mine = evals.map((e) => {
+  const last = Math.max(0, Math.min(evals.length - 1, upTo ?? evals.length - 1))
+  const span = evals.length - 1
+  const mine = evals.slice(0, last + 1).map((e) => {
     const w = winPercent(e)
     return myColor === 'white' ? w : 100 - w
   })
-  const x = (i: number) => (i / (mine.length - 1)) * WIDTH
+  const x = (i: number) => (i / span) * WIDTH
   const y = (w: number) => HEIGHT - (w / 100) * HEIGHT
   const line = mine.map((w, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(w).toFixed(1)}`).join(' ')
-  const area = `${line} L${WIDTH},${HEIGHT} L0,${HEIGHT} Z`
+  const area = `${line} L${x(last).toFixed(1)},${HEIGHT} L0,${HEIGHT} Z`
 
   function pick(event: React.MouseEvent<SVGSVGElement>) {
     const box = event.currentTarget.getBoundingClientRect()
     const ratio = (event.clientX - box.left) / box.width
-    onSelect(Math.max(0, Math.min(mine.length - 1, Math.round(ratio * (mine.length - 1)))))
+    onSelect(Math.max(0, Math.min(last, Math.round(ratio * span))))
   }
 
   return (
@@ -53,7 +59,7 @@ export function EvalGraph({
       <line x1="0" x2={WIDTH} y1={HEIGHT / 2} y2={HEIGHT / 2} className="eval-mid" />
       <path d={line} className="eval-line" vectorEffect="non-scaling-stroke" />
       {marks
-        .filter((m) => m.label === 'mistake' || m.label === 'blunder')
+        .filter((m) => (m.label === 'mistake' || m.label === 'blunder') && m.ply <= last)
         .map((m) => (
           <circle
             key={m.ply}

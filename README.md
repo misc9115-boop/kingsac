@@ -137,18 +137,33 @@ npm run dev                  # local mode, no accounts needed
   in the same session. Up to 10 new items a day, taking turns between kinds.
 - Pawns that reach the last rank on the practice board become queens.
 
+## Game review
+
+- A game is reviewed one move at a time: only the moves reached so far are shown in the
+  move list and the evaluation graph. Each of my moves is explained when it comes up; an
+  opponent move that raised my winning chances by 10 points or more is pointed out.
+  "»" goes back to the furthest move reached, not to the end of the game. A `?ply=` link
+  (from Home's worst examples) opens the game at that move.
+- At the last move a summary (`src/analysis/gameSummary.ts`) lists what went well (share of
+  best and good moves, phases without mistakes, a sound opening, punished opponent
+  mistakes, a converted win or a comeback, the clock) and the six biggest problems: the
+  three costliest mistakes first, then a thrown-away win or a loss on time, repeated kinds
+  of mistake, clock trouble, and opening habits. Each links to its move and a tip.
+
 ## Home, Progress and Tips
 
-- **Home** ranks my mistakes and blunders by kind (hanging pieces, missed wins, walking into
-  forks, pins and skewers, mates, longer-range mistakes) by the win% points they cost per
-  game, with a tip, the worst example and a link to practice; then endgame and clock
-  summaries.
+- **Home** has an All / Blitz / Rapid / Daily switch, remembered in the browser and shared
+  with Progress. It ranks my mistakes and blunders by kind (hanging pieces, missed wins,
+  walking into forks, pins and skewers, mates, longer-range mistakes) by the win% points
+  they cost per game, with a tip fitted to the time control, the worst example and a link
+  to practice; then endgame and clock summaries (no clock card for Daily).
 - **Progress** shows, per time control, recent figures (the last 30 days played against
   the games before) and weekly charts of accuracy, blunders a game and time trouble, plus
   what cost most recently. Charts are plain SVG (`src/components/charts.tsx`) with a
   keyboard-friendly tooltip and a table view.
 - **Tips** are short Markdown notes in `src/tips/`, linked from Home, Openings, the clock
-  and endgame cards and the review explanations.
+  and endgame cards and the review explanations. Opened from Home or a review, a tip also
+  shows a line for that time control (`src/tips/timeNotes.ts`).
 
 ## Lichess explorer
 

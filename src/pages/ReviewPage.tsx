@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Chessboard } from 'react-chessboard'
 import { Link, useSearchParams } from 'react-router'
-import { explainMove, primaryTag, TAG_TITLE } from '../analysis/explain'
+import { explainMove, primaryTag } from '../analysis/explain'
+import { opponentGift, summarizeGame, type GameSummary, type SummaryPoint } from '../analysis/gameSummary'
+import { LABEL_THRESHOLDS } from '../analysis/winPercent'
 import { parseGamePgn } from '../chess/pgn'
 import { timeControlLabel } from '../chesscom/convert'
 import { EvalGraph } from '../components/EvalGraph'
@@ -25,14 +27,83 @@ interface Loaded {
   moves: MoveRecord[]
 }
 
+// A new game or ?ply= link starts the walk-through afresh.
 export function ReviewPage() {
-  const store = useStore()
   const [params] = useSearchParams()
   const url = params.get('game') ?? ''
+  const ply = Math.max(0, Number(params.get('ply')) || 0)
+  return <Review key={`${url}|${ply}`} url={url} startAt={ply} />
+}
+
+const pct = (x: number) => `${Math.round(x)}%`
+
+function PointList({ points, onGo, tipQuery }: { points: SummaryPoint[]; onGo: (ply: number) => void; tipQuery: string }) {
+  return (
+    <ul className="summary-points">
+      {points.map((p, i) => (
+        <li key={i}>
+          {p.text}
+          {(p.ply !== undefined || p.tipId) && (
+            <span className="link-row small">
+              {p.ply !== undefined && (
+                <button type="button" className="link-button" onClick={() => onGo(p.ply!)}>
+                  Go to {moveNumber(p.ply)}
+                </button>
+              )}
+              {p.tipId && <Link to={`/tips/${p.tipId}${tipQuery}`}>Tip</Link>}
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function SummaryCard({
+  summary,
+  result,
+  onGo,
+  tipQuery,
+}: {
+  summary: GameSummary
+  result: GameRecord['result']
+  onGo: (ply: number) => void
+  tipQuery: string
+}) {
+  const c = summary.counts
+  return (
+    <div className="card stack game-summary">
+      <h2>Game summary</h2>
+      <p>
+        You {result === 'win' ? 'won' : result === 'draw' ? 'drew' : 'lost'}. Your moves: {c.best} best, {c.good} good,{' '}
+        <span className="label-inaccuracy">{c.inaccuracy} inaccuracies</span>,{' '}
+        <span className="label-mistake">{c.mistake} mistakes</span>,{' '}
+        <span className="label-blunder">{c.blunder} blunders</span>.
+      </p>
+      <h3>What you did well</h3>
+      {summary.good.length > 0 ? (
+        <PointList points={summary.good} onGo={onGo} tipQuery={tipQuery} />
+      ) : (
+        <p className="muted">Nothing stood out as a strength in this game.</p>
+      )}
+      <h3>Biggest problems</h3>
+      {summary.problems.length > 0 ? (
+        <PointList points={summary.problems} onGo={onGo} tipQuery={tipQuery} />
+      ) : (
+        <p className="muted">No big problems in this game.</p>
+      )}
+    </div>
+  )
+}
+
+function Review({ url, startAt }: { url: string; startAt: number }) {
+  const store = useStore()
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [error, setError] = useState<string | null>(null)
-  // ?ply=N opens the game at that move.
-  const [index, setIndex] = useState(() => Math.max(0, Number(params.get('ply')) || 0))
+  // ?ply=N opens the game at that move. You step forward one move at a time;
+  // `reached` is the furthest position seen so far, and nothing after it is shown.
+  const [index, setIndex] = useState(startAt)
+  const [reached, setReached] = useState(startAt)
   const [showBetter, setShowBetter] = useState(false)
 
   useEffect(() => {
@@ -63,7 +134,9 @@ export function ReviewPage() {
 
   const go = useCallback(
     (i: number) => {
-      setIndex(Math.max(0, Math.min(fens.length - 1, i)))
+      const j = Math.max(0, Math.min(fens.length - 1, i))
+      setIndex(j)
+      setReached((r) => Math.max(r, j))
       setShowBetter(false)
     },
     [fens.length],
@@ -99,11 +172,17 @@ export function ReviewPage() {
   }
 
   const analysis = loaded.analysis
+  const last = fens.length - 1
+  const shownUpTo = Math.min(reached, last)
   const selected = index > 0 ? parsed.moves[index - 1] : null
   const record = selected ? byPly.get(selected.ply) : undefined
   const explanation = record ? explainMove(record) : null
   const isMistake = record && record.label !== 'best' && record.label !== 'good'
-  const mistakes = [...byPly.values()].filter((m) => m.label === 'mistake' || m.label === 'blunder')
+  const gift = selected && !record && analysis ? opponentGift(analysis.evals, selected.ply, game.myColor) : null
+  const giftSize = gift ? gift.after - gift.before : 0
+  const tipQuery = `?tc=${game.timeClass}`
+  const atEnd = index === last
+  const summary = atEnd && analysis ? summarizeGame({ ...game, insights: game.insights ?? analysis.insights }, [...byPly.values()], analysis.evals) : null
 
   const boardFen = showBetter && record ? record.fenBefore : fens[index]
   const arrows =
@@ -124,11 +203,12 @@ export function ReviewPage() {
       : {}
 
   const pairs: { number: number; white?: number; black?: number }[] = []
-  parsed.moves.forEach((m, i) => {
+  parsed.moves.slice(0, shownUpTo).forEach((m, i) => {
     const n = Math.ceil(m.ply / 2)
     if (!pairs.length || pairs[pairs.length - 1].number !== n) pairs.push({ number: n })
     pairs[pairs.length - 1][m.color] = i + 1
   })
+  const toGo = last - shownUpTo
 
   function moveButton(position: number | undefined) {
     if (position === undefined) return <span />
@@ -182,10 +262,17 @@ export function ReviewPage() {
             <button type="button" className="secondary" onClick={() => go(index - 1)} aria-label="Previous move">
               ‹
             </button>
-            <button type="button" className="secondary" onClick={() => go(index + 1)} aria-label="Next move">
+            <button type="button" onClick={() => go(index + 1)} aria-label="Next move" disabled={atEnd}>
               ›
             </button>
-            <button type="button" className="secondary" onClick={() => go(fens.length - 1)} aria-label="End">
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => go(shownUpTo)}
+              aria-label="Back to the furthest move you reached"
+              title="Back to the furthest move you reached"
+              disabled={index === shownUpTo}
+            >
               »
             </button>
           </div>
@@ -196,6 +283,7 @@ export function ReviewPage() {
               current={index}
               marks={[...byPly.values()].map((m) => ({ ply: m.ply, label: m.label }))}
               onSelect={go}
+              upTo={shownUpTo}
             />
           )}
         </div>
@@ -210,63 +298,68 @@ export function ReviewPage() {
             </div>
           )}
 
-          {selected && (
-            <div className="card stack" aria-live="polite">
-              <h2>
-                {moveNumber(selected.ply)} {selected.san}
-                {record && LABEL_GLYPH[record.label]}
-              </h2>
-              {!record && <p className="muted">Your opponent's move.</p>}
-              {explanation && <p className={`label-${record!.label}`}><strong>{explanation.title}</strong></p>}
-              {explanation?.lines.map((line, i) => <p key={i}>{line}</p>)}
-              {explanation?.better && <p>{explanation.better}</p>}
-              {explanation?.tip && (
-                <p className="tip">
-                  Tip: {explanation.tip}{' '}
-                  <Link to={`/tips/${GROUP_TEXT[GROUP_OF[primaryTag(record?.tags)]].tipId}`}>More</Link>
+          <div className="card stack coach" aria-live="polite">
+            {!selected ? (
+              <>
+                <h2>Start of the game</h2>
+                <p>
+                  Go through the game one move at a time with › or the right arrow key.
+                  {analysis && " Each of your moves is explained when you reach it, and there's a summary at the end."}
                 </p>
-              )}
-              {record?.timeSpentMs != null && (
-                <p className="muted small">Time spent: {(record.timeSpentMs / 1000).toFixed(1)} s</p>
-              )}
-              {isMistake && record.bestMove && (
-                <button type="button" className="secondary" onClick={() => setShowBetter((v) => !v)}>
-                  {showBetter ? 'Back to the game' : 'Show the better move'}
-                </button>
-              )}
-            </div>
-          )}
+              </>
+            ) : (
+              <>
+                <h2>
+                  {moveNumber(selected.ply)} {selected.san}
+                  {record && LABEL_GLYPH[record.label]}
+                </h2>
+                {!record && <p className="muted">Your opponent's move.</p>}
+                {gift && giftSize >= LABEL_THRESHOLDS.mistake && (
+                  <p className="tip">
+                    {giftSize >= LABEL_THRESHOLDS.blunder ? 'A big mistake by your opponent' : 'A mistake by your opponent'}:
+                    your winning chances went from {pct(gift.before)} to {pct(gift.after)}. Look for the best reply
+                    before you go on.
+                  </p>
+                )}
+                {explanation && <p className={`label-${record!.label}`}><strong>{explanation.title}</strong></p>}
+                {explanation?.lines.map((line, i) => <p key={i}>{line}</p>)}
+                {explanation?.better && <p>{explanation.better}</p>}
+                {explanation?.tip && (
+                  <p className="tip">
+                    Tip: {explanation.tip}{' '}
+                    <Link to={`/tips/${GROUP_TEXT[GROUP_OF[primaryTag(record?.tags)]].tipId}${tipQuery}`}>More</Link>
+                  </p>
+                )}
+                {record?.timeSpentMs != null && (
+                  <p className="muted small">Time spent: {(record.timeSpentMs / 1000).toFixed(1)} s</p>
+                )}
+                {isMistake && record.bestMove && (
+                  <button type="button" className="secondary" onClick={() => setShowBetter((v) => !v)}>
+                    {showBetter ? 'Back to the game' : 'Show the better move'}
+                  </button>
+                )}
+              </>
+            )}
+          </div>
 
-          {analysis && (
-            <div className="card stack">
-              <h2>Your mistakes</h2>
-              {mistakes.length === 0 ? (
-                <p>No mistakes or blunders in this game.</p>
-              ) : (
-                <ul className="mistake-list">
-                  {mistakes.map((m) => (
-                    <li key={m.ply}>
-                      <button type="button" className="link-button" onClick={() => go(m.ply)}>
-                        {moveNumber(m.ply)} {m.san}
-                        {LABEL_GLYPH[m.label]}
-                      </button>{' '}
-                      <span className="muted">{TAG_TITLE[primaryTag(m.tags)]}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
+          {summary && <SummaryCard summary={summary} result={game.result} onGo={go} tipQuery={tipQuery} />}
 
-          <ol className="move-list" aria-label="Moves">
-            {pairs.map((p) => (
-              <li key={p.number}>
-                <span className="move-number">{p.number}.</span>
-                {moveButton(p.white)}
-                {moveButton(p.black)}
-              </li>
-            ))}
-          </ol>
+          {pairs.length > 0 && (
+            <ol className="move-list" aria-label="Moves">
+              {pairs.map((p) => (
+                <li key={p.number}>
+                  <span className="move-number">{p.number}.</span>
+                  {moveButton(p.white)}
+                  {moveButton(p.black)}
+                </li>
+              ))}
+            </ol>
+          )}
+          {toGo > 0 && (
+            <p className="muted small">
+              {toGo} {toGo === 1 ? 'move' : 'moves'} to go{analysis ? ' before the summary' : ''}.
+            </p>
+          )}
         </div>
       </div>
     </section>

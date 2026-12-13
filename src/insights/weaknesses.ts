@@ -1,5 +1,5 @@
 import { primaryTag } from '../analysis/explain'
-import type { GameRecord, MoveRecord, TacticTag } from '../data/types'
+import type { GameRecord, MoveRecord, TacticTag, TimeClass } from '../data/types'
 
 // My mistakes and blunders grouped by what went wrong (the explanation's main
 // tag), ranked by the winning chances they cost.
@@ -48,6 +48,42 @@ export const GROUP_TEXT: Record<WeaknessGroup, { title: string; tip: string; tip
     tip: 'When nothing is under attack, improve your worst-placed piece and ask what your opponent wants to do.',
     tipId: 'plans',
   },
+}
+
+// The same advice, fitted to how much time each time control gives you.
+export const GROUP_TIME_TIP: Record<WeaknessGroup, Record<TimeClass, string>> = {
+  hanging: {
+    blitz:
+      'In Blitz, make it a two-second habit: before you move, look at what the moving piece was defending and what their pieces can take next.',
+    rapid:
+      'In Rapid you have time for a full blunder check on every move: count attackers and defenders on any piece they can hit.',
+    daily:
+      'In Daily there is no clock pressure: before you send a move, check every capture your opponent could make after it.',
+  },
+  missed: {
+    blitz: 'In Blitz, look at captures and checks before anything else; free material is often one move away.',
+    rapid: 'In Rapid, list every check, capture and threat for both sides before choosing a move.',
+    daily: 'In Daily, take your time: go through every check and capture for both sides before you decide.',
+  },
+  walked_into: {
+    blitz: "In Blitz, before each move glance at the squares their knights can jump to, and keep your king and queen off open lines.",
+    rapid: 'In Rapid, after choosing a move, check whether it leaves two of your pieces where one enemy piece can attack both.',
+    daily: 'In Daily, for each candidate move check their knight jumps and any piece lined up with your king or queen.',
+  },
+  mates: {
+    blitz: 'In Blitz, check every check your opponent has before you move; one missed check can end the game at once.',
+    rapid: 'In Rapid, look for checkmates for both sides whenever a queen or rook gets near a king, and give your king an escape square.',
+    daily: 'In Daily, before each move look at all their checks; with time to think, a mate should never surprise you.',
+  },
+  positional: {
+    blitz: 'In Blitz, play simple moves that improve your worst piece rather than long plans.',
+    rapid: 'In Rapid, when nothing is attacked, compare two or three candidate moves and ask what your opponent wants.',
+    daily: 'In Daily, use the time to compare two or three candidate moves and pick the one that improves your worst piece.',
+  },
+}
+
+export function tipFor(group: WeaknessGroup, timeClass: TimeClass | 'all'): string {
+  return timeClass === 'all' ? GROUP_TEXT[group].tip : GROUP_TIME_TIP[group][timeClass]
 }
 
 export interface Weakness {

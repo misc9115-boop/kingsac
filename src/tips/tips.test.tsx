@@ -6,6 +6,7 @@ import { Markdown } from '../components/Markdown'
 import { GROUP_TEXT } from '../insights/weaknesses'
 import { parseMarkdown } from '../lib/markdown'
 import { tipById, TIPS } from './index'
+import { timeNote } from './timeNotes'
 
 describe('tips', () => {
   it('loads every tip with a title and body, and every weakness links to one', () => {
@@ -15,6 +16,13 @@ describe('tips', () => {
       expect(t.body.length).toBeGreaterThan(100)
     }
     for (const g of Object.values(GROUP_TEXT)) expect(tipById(g.tipId)).toBeDefined()
+  })
+
+  it('has a line for every tip in every time control', () => {
+    for (const t of TIPS) {
+      for (const tc of ['blitz', 'rapid', 'daily'] as const) expect(timeNote(t.id, tc)).toMatch(/\S/)
+    }
+    expect(timeNote('nope', 'blitz')).toBeNull()
   })
 
   it('parses the Markdown the tips use', () => {

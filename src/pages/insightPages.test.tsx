@@ -84,7 +84,7 @@ describe('DashboardPage', () => {
     renderAt('/', await analysedStore(), <DashboardPage />)
     expect(await screen.findByRole('heading', { name: 'Endgames' })).toBeInTheDocument()
     expect(screen.getByText(/0 of 1 games reached an endgame/)).toBeInTheDocument()
-    expect(screen.getByText('From 1 Blitz and Rapid games.')).toBeInTheDocument()
+    expect(screen.getByText('From 1 Blitz and Rapid game.')).toBeInTheDocument()
   })
 
   it('points to Sync with nothing analysed', async () => {

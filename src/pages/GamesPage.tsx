@@ -3,14 +3,9 @@ import { Link } from 'react-router'
 import { timeControlLabel } from '../chesscom/convert'
 import { useStore } from '../data/context'
 import type { GameRecord, TimeClass } from '../data/types'
+import { TIME_FILTERS } from '../lib/timeFilter'
 
 const PAGE_SIZE = 50
-const FILTERS: { value: TimeClass | 'all'; label: string }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'blitz', label: 'Blitz' },
-  { value: 'rapid', label: 'Rapid' },
-  { value: 'daily', label: 'Daily' },
-]
 const RESULT_LETTER = { win: 'W', draw: 'D', loss: 'L' } as const
 
 function formatDate(iso: string): string {
@@ -88,7 +83,7 @@ export function GamesPage() {
     <section>
       <h1>Games</h1>
       <div className="segmented" role="group" aria-label="Time control">
-        {FILTERS.map((f) => (
+        {TIME_FILTERS.map((f) => (
           <button
             key={f.value}
             type="button"

@@ -1,11 +1,13 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
+import { TimeFilterSwitch } from '../components/TimeFilterSwitch'
 import { TAG_TITLE } from '../analysis/explain'
 import { endgameStats, type GameRef } from '../insights/endgames'
 import { LOW_CLOCK_SHARE, RUSHED_MS, timeStats, type Bucket } from '../insights/time'
 import { useAnalysed } from '../insights/useAnalysed'
-import { GROUP_TEXT, rankWeaknesses } from '../insights/weaknesses'
+import { GROUP_TEXT, rankWeaknesses, tipFor } from '../insights/weaknesses'
 import { moveNumber } from '../lib/format'
+import { loadTimeFilter, saveTimeFilter, timeFilterLabel, type TimeFilter } from '../lib/timeFilter'
 
 const pct = (x: number | null) => (x === null ? '–' : `${Math.round(x * 100)}%`)
 const plural = (n: number, word: string) => `${n} ${n === 1 ? word : `${word}s`}`
@@ -31,15 +33,27 @@ function rateText(b: Bucket) {
 }
 
 export function DashboardPage() {
-  const { data, error } = useAnalysed()
+  const { data: all, error } = useAnalysed()
+  const [tc, setTc] = useState<TimeFilter>(loadTimeFilter)
+  const data = useMemo(() => {
+    if (!all || tc === 'all') return all
+    const games = all.games.filter((g) => g.timeClass === tc)
+    const urls = new Set(games.map((g) => g.url))
+    return { ...all, games, moves: all.moves.filter((m) => urls.has(m.gameUrl)) }
+  }, [all, tc])
   const endgames = useMemo(() => (data ? endgameStats(data.games, data.moves) : null), [data])
   const clock = useMemo(() => (data ? timeStats(data.games, data.moves) : null), [data])
   const weaknesses = useMemo(() => (data ? rankWeaknesses(data.games, data.moves) : []), [data])
+  const choose = (f: TimeFilter) => {
+    setTc(f)
+    saveTimeFilter(f)
+  }
+  const tipQuery = tc === 'all' ? '' : `?tc=${tc}`
 
   if (error) return <p role="alert" className="error">{error}</p>
-  if (!data || !endgames || !clock) return <p className="status">Loading…</p>
+  if (!all || !data || !endgames || !clock) return <p className="status">Loading…</p>
 
-  if (data.games.length === 0) {
+  if (all.games.length === 0) {
     return (
       <section className="stack">
         <h1>Home</h1>
@@ -58,10 +72,21 @@ export function DashboardPage() {
   return (
     <section className="stack">
       <h1>Home</h1>
+      <TimeFilterSwitch value={tc} onChange={choose} />
+      {data.games.length > 0 && (
       <p className="muted small">
-        From {data.games.length} analysed games of the {data.inScope} newest. Trends are on the{' '}
-        <Link to="/progress">Progress</Link> page.
+        {tc === 'all'
+          ? `From ${data.games.length} analysed games of the ${data.inScope} newest.`
+          : `From ${plural(data.games.length, `analysed ${timeFilterLabel(tc)} game`)}.`}{' '}
+        Trends are on the <Link to="/progress">Progress</Link> page.
       </p>
+      )}
+
+      {data.games.length === 0 && (
+        <div className="card">
+          <p>No analysed {timeFilterLabel(tc)} games yet. Pick another time control, or analyse some on the <Link to="/sync">Sync</Link> page.</p>
+        </div>
+      )}
 
       {weaknesses.length > 0 && (
         <div className="card stack">
@@ -78,9 +103,9 @@ export function DashboardPage() {
                     {w.blunders === 1 ? 'blunder' : 'blunders'}) in {data.games.length} games, about{' '}
                     {w.costPerGame.toFixed(1)} win% points a game.
                   </div>
-                  <p>{text.tip}</p>
+                  <p>{tipFor(w.group, tc)}</p>
                   <div className="link-row small">
-                    <Link to={`/tips/${text.tipId}`}>Read the tip</Link>
+                    <Link to={`/tips/${text.tipId}${tipQuery}`}>Read the tip</Link>
                     <Link to={`/review?game=${encodeURIComponent(w.worst.gameUrl)}&ply=${w.worst.ply}`}>
                       Worst example: {moveNumber(w.worst.ply)} {w.worst.san}
                     </Link>
@@ -93,6 +118,8 @@ export function DashboardPage() {
         </div>
       )}
 
+      {data.games.length > 0 && (
+      <>
       <div className="card stack">
         <h2>Endgames</h2>
         <p>
@@ -128,18 +155,19 @@ export function DashboardPage() {
             square first before trading the last pieces.
           </p>
         )}
-        <Link className="small" to="/tips/endgames">
+        <Link className="small" to={`/tips/endgames${tipQuery}`}>
           Tips: winning won positions
         </Link>
       </div>
 
+      {tc !== 'daily' && (
       <div className="card stack">
         <h2>Clock</h2>
         {clock.games === 0 ? (
           <p>No analysed Blitz or Rapid games with clock times yet.</p>
         ) : (
           <>
-            <p>From {clock.games} Blitz and Rapid games.</p>
+            <p>From {plural(clock.games, tc === 'all' ? 'Blitz and Rapid game' : `${timeFilterLabel(tc)} game`)}.</p>
             <ul className="habits">
               <li>
                 <strong>Rushed moves</strong> (under {RUSHED_MS / 1000} seconds): {rateText(clock.rushed)}.
@@ -160,12 +188,15 @@ export function DashboardPage() {
               Average time per move: {seconds(clock.avgOpeningMoveMs)} in the opening, {seconds(clock.avgLaterMoveMs)}{' '}
               after it.
             </p>
-            <Link className="small" to="/tips/clock">
+            <Link className="small" to={`/tips/clock${tipQuery}`}>
               Tips: using your clock
             </Link>
           </>
         )}
       </div>
+      )}
+      </>
+      )}
     </section>
   )
 }

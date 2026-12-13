@@ -39,6 +39,13 @@
   box-sizing: border-box;
 }
 
+/* Keep room for the scrollbar even when the page is short, so content does
+   not shift sideways when the page grows past the window (on systems with
+   classic scrollbars, such as Windows). */
+html {
+  scrollbar-gutter: stable;
+}
+
 body {
   margin: 0;
   min-height: 100dvh;
@@ -559,9 +566,27 @@ button.move[aria-current='true'].label-blunder {
   color: var(--accent-text);
 }
 
-.mistake-list {
+/* The coach card keeps a steady height so the list below doesn't jump on every move. */
+@media (min-width: 900px) {
+  .coach {
+    min-height: 14rem;
+    align-content: start;
+  }
+}
+.game-summary h3 {
+  margin: 0.5rem 0 0;
+  font-size: 1rem;
+}
+.summary-points {
   margin: 0;
   padding-left: 1.25rem;
+}
+.summary-points li + li {
+  margin-top: 0.5rem;
+}
+.summary-points .link-row {
+  display: inline-flex;
+  margin-left: 0.5rem;
 }
 button.link-button {
   background: none;

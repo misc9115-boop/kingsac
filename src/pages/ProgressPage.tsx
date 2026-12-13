@@ -1,20 +1,15 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { BarList, LineChart, StatTile, type Point } from '../components/charts'
-import type { TimeClass } from '../data/types'
+import { TimeFilterSwitch } from '../components/TimeFilterSwitch'
 import { comparePeriods, weeklyProgress, type PeriodSummary } from '../insights/progress'
 import { useAnalysed } from '../insights/useAnalysed'
 import { GROUP_TEXT, type WeaknessGroup } from '../insights/weaknesses'
+import { loadTimeFilter, saveTimeFilter, type TimeFilter } from '../lib/timeFilter'
 
 const RECENT_DAYS = 30
 const DAY_MS = 24 * 60 * 60 * 1000
 
-const FILTERS: { value: TimeClass | 'all'; label: string }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'blitz', label: 'Blitz' },
-  { value: 'rapid', label: 'Rapid' },
-  { value: 'daily', label: 'Daily' },
-]
 
 const weekLabel = (iso: string) =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
@@ -34,7 +29,11 @@ function costText(p: PeriodSummary, group: WeaknessGroup) {
 
 export function ProgressPage() {
   const { data, error } = useAnalysed()
-  const [filter, setFilter] = useState<TimeClass | 'all'>('all')
+  const [filter, setFilterState] = useState<TimeFilter>(loadTimeFilter)
+  const setFilter = (f: TimeFilter) => {
+    setFilterState(f)
+    saveTimeFilter(f)
+  }
 
   const view = useMemo(() => {
     if (!data) return null
@@ -70,13 +69,7 @@ export function ProgressPage() {
   return (
     <section className="stack">
       <h1>Progress</h1>
-      <div className="segmented" role="group" aria-label="Time control">
-        {FILTERS.map((f) => (
-          <button key={f.value} type="button" aria-pressed={filter === f.value} onClick={() => setFilter(f.value)}>
-            {f.label}
-          </button>
-        ))}
-      </div>
+      <TimeFilterSwitch value={filter} onChange={setFilter} />
 
       {games.length === 0 ? (
         <div className="card">
