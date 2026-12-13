@@ -3,7 +3,7 @@ import { RequireAuth } from './auth/RequireAuth'
 import { Layout } from './components/Layout'
 import { Login } from './pages/Login'
 import { SettingsPage } from './pages/SettingsPage'
-import { Progress } from './pages/Placeholders'
+import { ProgressPage } from './pages/ProgressPage'
 import { PracticePage } from './pages/PracticePage'
 import { DashboardPage } from './pages/DashboardPage'
 import { OpeningsPage } from './pages/OpeningsPage'
@@ -12,6 +12,7 @@ import { SyncPage } from './pages/SyncPage'
 import { GamesPage } from './pages/GamesPage'
 import { ReviewPage } from './pages/ReviewPage'
 import { ErrorPage } from './pages/ErrorPage'
+import { TipPage, TipsPage } from './pages/TipsPage'
 
 export const routes: RouteObject[] = [
   { path: '/login', element: <Login /> },
@@ -32,8 +33,10 @@ export const routes: RouteObject[] = [
               { path: 'openings', element: <OpeningsPage /> },
               { path: 'lichess-callback', element: <LichessCallback /> },
               { path: 'practice', element: <PracticePage /> },
-              { path: 'progress', element: <Progress /> },
+              { path: 'progress', element: <ProgressPage /> },
               { path: 'settings', element: <SettingsPage /> },
+              { path: 'tips', element: <TipsPage /> },
+              { path: 'tips/:id', element: <TipPage /> },
             ],
           },
         ],

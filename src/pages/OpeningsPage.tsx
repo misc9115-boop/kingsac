@@ -205,6 +205,9 @@ export function OpeningsPage({ explorer: injected }: { explorer?: Explorer }) {
                   </li>
                 ))}
               </ul>
+              <Link className="small" to="/tips/opening-principles">
+                Tips: opening principles
+              </Link>
             </div>
           )}
         </>

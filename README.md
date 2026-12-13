@@ -6,9 +6,8 @@ into practice.
 
 - Stack: React + Vite + TypeScript, Supabase (database and login), Cloudflare Pages (hosting).
 - Cost: $0, on free plans.
-- Status: phase 6 of 7 (import, engine analysis, game review with explanations, openings,
-  endgames, clock use, the Lichess explorer and practice done; dashboard, progress charts
-  and tips next).
+- Status: all 7 build phases done and running in local mode. Cloud mode (Supabase) and
+  hosting (Cloudflare Pages) are written for but not yet set up.
 
 ## Two modes
 
@@ -137,6 +136,19 @@ npm run dev                  # local mode, no accounts needed
   after 1, 3, 7, 16 and then 35 days; a missed one goes back to the start and comes up again
   in the same session. Up to 10 new items a day, taking turns between kinds.
 - Pawns that reach the last rank on the practice board become queens.
+
+## Home, Progress and Tips
+
+- **Home** ranks my mistakes and blunders by kind (hanging pieces, missed wins, walking into
+  forks, pins and skewers, mates, longer-range mistakes) by the win% points they cost per
+  game, with a tip, the worst example and a link to practice; then endgame and clock
+  summaries.
+- **Progress** shows, per time control, recent figures (the last 30 days played against
+  the games before) and weekly charts of accuracy, blunders a game and time trouble, plus
+  what cost most recently. Charts are plain SVG (`src/components/charts.tsx`) with a
+  keyboard-friendly tooltip and a table view.
+- **Tips** are short Markdown notes in `src/tips/`, linked from Home, Openings, the clock
+  and endgame cards and the review explanations.
 
 ## Lichess explorer
 

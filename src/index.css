@@ -675,3 +675,225 @@ table.explorer tr.mine td {
   align-items: baseline;
   gap: 0.75rem;
 }
+
+/* Tips */
+.markdown h2 {
+  font-size: 1.0625rem;
+  margin: 1.25rem 0 0.5rem;
+}
+.markdown h2:first-child {
+  margin-top: 0;
+}
+.markdown p,
+.markdown ul,
+.markdown ol {
+  margin: 0 0 0.75rem;
+}
+.markdown ul,
+.markdown ol {
+  padding-left: 1.25rem;
+}
+.markdown li + li {
+  margin-top: 0.25rem;
+}
+.tip-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.tip-list li {
+  border-bottom: 1px solid var(--border);
+}
+.tip-list a {
+  display: block;
+  padding: 0.75rem 0;
+}
+
+/* Charts (see src/components/charts.tsx) */
+:root {
+  --chart: #2a8556;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --chart: #5fae84;
+  }
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.chart {
+  margin: 0;
+}
+.chart figcaption {
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+}
+.chart-plot {
+  position: relative;
+}
+.chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: pan-y;
+}
+.chart svg:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.chart-grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.chart-axis {
+  fill: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.chart-line {
+  fill: none;
+  stroke: var(--chart);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.chart-area {
+  fill: var(--chart);
+  opacity: 0.1;
+}
+.chart-dot {
+  fill: var(--chart);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+.chart-end {
+  fill: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+.chart-cross {
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+.chart-tooltip {
+  position: absolute;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: 0.375rem 0.5rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  font-size: 0.8125rem;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.chart-tooltip span {
+  color: var(--muted);
+}
+.chart-table summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.875rem;
+  margin-top: 0.25rem;
+}
+.chart-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.chart-table th,
+.chart-table td {
+  text-align: left;
+  padding: 0.25rem 0.5rem 0.25rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.bar-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.bar-list li {
+  display: grid;
+  gap: 0.25rem;
+  border-radius: 4px;
+}
+.bar-list li:hover .bar-fill,
+.bar-list li:focus-visible .bar-fill {
+  filter: brightness(1.1);
+}
+.bar-label {
+  font-size: 0.9375rem;
+}
+.bar-track {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.bar-fill {
+  display: block;
+  height: 16px;
+  min-width: 2px;
+  background: var(--chart);
+  border-radius: 0 4px 4px 0;
+}
+.bar-value {
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.stat-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.75rem;
+}
+.stat-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: 0.75rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.stat-label {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.stat-value {
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+.stat-delta {
+  font-size: 0.8125rem;
+}
+.delta-good {
+  color: var(--ok);
+}
+.delta-bad {
+  color: var(--error);
+}
+.weaknesses {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: grid;
+  gap: 1rem;
+}
+.weaknesses p {
+  margin: 0.25rem 0;
+}
+.link-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}

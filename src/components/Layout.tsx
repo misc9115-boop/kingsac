@@ -20,6 +20,7 @@ export function Layout() {
           kingsac
         </NavLink>
         <div className="topbar-actions">
+          <NavLink to="/tips">Tips</NavLink>
           <NavLink to="/settings">Settings</NavLink>
           {mode === 'cloud' ? (
             <button type="button" className="link-button" onClick={() => void signOut()}>

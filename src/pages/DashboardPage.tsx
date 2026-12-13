@@ -4,6 +4,8 @@ import { TAG_TITLE } from '../analysis/explain'
 import { endgameStats, type GameRef } from '../insights/endgames'
 import { LOW_CLOCK_SHARE, RUSHED_MS, timeStats, type Bucket } from '../insights/time'
 import { useAnalysed } from '../insights/useAnalysed'
+import { GROUP_TEXT, rankWeaknesses } from '../insights/weaknesses'
+import { moveNumber } from '../lib/format'
 
 const pct = (x: number | null) => (x === null ? '–' : `${Math.round(x * 100)}%`)
 const plural = (n: number, word: string) => `${n} ${n === 1 ? word : `${word}s`}`
@@ -32,6 +34,7 @@ export function DashboardPage() {
   const { data, error } = useAnalysed()
   const endgames = useMemo(() => (data ? endgameStats(data.games, data.moves) : null), [data])
   const clock = useMemo(() => (data ? timeStats(data.games, data.moves) : null), [data])
+  const weaknesses = useMemo(() => (data ? rankWeaknesses(data.games, data.moves) : []), [data])
 
   if (error) return <p role="alert" className="error">{error}</p>
   if (!data || !endgames || !clock) return <p className="status">Loading…</p>
@@ -56,9 +59,39 @@ export function DashboardPage() {
     <section className="stack">
       <h1>Home</h1>
       <p className="muted small">
-        From {data.games.length} analysed games of the {data.inScope} newest. Your top weaknesses and trends arrive in
-        phase 7.
+        From {data.games.length} analysed games of the {data.inScope} newest. Trends are on the{' '}
+        <Link to="/progress">Progress</Link> page.
       </p>
+
+      {weaknesses.length > 0 && (
+        <div className="card stack">
+          <h2>What to work on</h2>
+          <p className="muted small">Your mistakes and blunders by kind, ranked by how much winning chance they cost.</p>
+          <ol className="weaknesses">
+            {weaknesses.slice(0, 3).map((w) => {
+              const text = GROUP_TEXT[w.group]
+              return (
+                <li key={w.group}>
+                  <strong>{text.title}</strong>
+                  <div className="small">
+                    {w.count} {w.count === 1 ? 'mistake' : 'mistakes'} ({w.blunders}{' '}
+                    {w.blunders === 1 ? 'blunder' : 'blunders'}) in {data.games.length} games, about{' '}
+                    {w.costPerGame.toFixed(1)} win% points a game.
+                  </div>
+                  <p>{text.tip}</p>
+                  <div className="link-row small">
+                    <Link to={`/tips/${text.tipId}`}>Read the tip</Link>
+                    <Link to={`/review?game=${encodeURIComponent(w.worst.gameUrl)}&ply=${w.worst.ply}`}>
+                      Worst example: {moveNumber(w.worst.ply)} {w.worst.san}
+                    </Link>
+                    <Link to="/practice">Practise</Link>
+                  </div>
+                </li>
+              )
+            })}
+          </ol>
+        </div>
+      )}
 
       <div className="card stack">
         <h2>Endgames</h2>
@@ -95,6 +128,9 @@ export function DashboardPage() {
             square first before trading the last pieces.
           </p>
         )}
+        <Link className="small" to="/tips/endgames">
+          Tips: winning won positions
+        </Link>
       </div>
 
       <div className="card stack">
@@ -124,6 +160,9 @@ export function DashboardPage() {
               Average time per move: {seconds(clock.avgOpeningMoveMs)} in the opening, {seconds(clock.avgLaterMoveMs)}{' '}
               after it.
             </p>
+            <Link className="small" to="/tips/clock">
+              Tips: using your clock
+            </Link>
           </>
         )}
       </div>

@@ -8,6 +8,7 @@ import { EvalGraph } from '../components/EvalGraph'
 import { useStore } from '../data/context'
 import type { GameAnalysis, GameRecord, MoveRecord } from '../data/types'
 import { moveNumber } from '../lib/format'
+import { GROUP_OF, GROUP_TEXT } from '../insights/weaknesses'
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
 
@@ -219,7 +220,12 @@ export function ReviewPage() {
               {explanation && <p className={`label-${record!.label}`}><strong>{explanation.title}</strong></p>}
               {explanation?.lines.map((line, i) => <p key={i}>{line}</p>)}
               {explanation?.better && <p>{explanation.better}</p>}
-              {explanation?.tip && <p className="tip">Tip: {explanation.tip}</p>}
+              {explanation?.tip && (
+                <p className="tip">
+                  Tip: {explanation.tip}{' '}
+                  <Link to={`/tips/${GROUP_TEXT[GROUP_OF[primaryTag(record?.tags)]].tipId}`}>More</Link>
+                </p>
+              )}
               {record?.timeSpentMs != null && (
                 <p className="muted small">Time spent: {(record.timeSpentMs / 1000).toFixed(1)} s</p>
               )}
