@@ -16,6 +16,7 @@ export interface DataStore {
 
   // Adds games not already stored (matched by URL); returns how many were new.
   addGames(games: GameRecord[]): Promise<number>
+  getGame(url: string): Promise<GameRecord | null>
   // Newest first.
   listGames(options?: ListGamesOptions): Promise<GameRecord[]>
   countGames(timeClass: TimeClass, since?: string): Promise<number>

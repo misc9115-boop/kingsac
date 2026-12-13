@@ -1,6 +1,7 @@
 import { Chess } from 'chess.js'
 import { parseGamePgn, type ParsedMove } from '../chess/pgn'
 import {
+  ANALYSIS_VERSION,
   CHECKMATE_CP,
   type EngineScore,
   type GameAnalysis,
@@ -9,6 +10,7 @@ import {
 } from '../data/types'
 import type { Evaluation } from '../engine/uci'
 import { divide, phaseAt } from './phase'
+import { tagMistake } from './tactics'
 import { gameAccuracy, labelMove, negate, winPercent } from './winPercent'
 
 // What the analysis needs from an engine (UciEngine fits).
@@ -71,6 +73,11 @@ export function timeSpent(moves: ParsedMove[], tc: string | undefined): (number 
   })
 }
 
+function lineOf(evaluation: Evaluation): string[] {
+  if (evaluation.pv.length > 0) return evaluation.pv
+  return evaluation.bestMove ? [evaluation.bestMove] : []
+}
+
 export interface AnalyzeOptions {
   depth: number
   // Called after each position is searched.
@@ -115,7 +122,8 @@ export async function analyzeGame(
     const winBefore = winPercent(evalBefore)
     const winAfter = winPercent(evalAfter)
     const cost = Math.max(0, winBefore - winAfter)
-    records.push({
+    const after = evaluations[i + 1]
+    const record: MoveRecord = {
       gameUrl: game.url,
       ply: move.ply,
       san: move.san,
@@ -124,7 +132,8 @@ export async function analyzeGame(
       evalBefore,
       evalAfter,
       bestMove: before.bestMove,
-      bestLine: uciLineToSan(move.fenBefore, before.pv.length > 0 ? before.pv : before.bestMove ? [before.bestMove] : []),
+      bestLine: uciLineToSan(move.fenBefore, lineOf(before)),
+      replyLine: uciLineToSan(move.fenAfter, lineOf(after)),
       winBefore,
       winAfter,
       cost,
@@ -132,7 +141,11 @@ export async function analyzeGame(
       phase: phaseAt(division, i),
       clockLeftMs: move.clockMs,
       timeSpentMs: spent[i],
-    })
+    }
+    if (record.label !== 'best' && record.label !== 'good') {
+      Object.assign(record, tagMistake(record))
+    }
+    records.push(record)
   })
 
   const accuracy =
@@ -142,6 +155,7 @@ export async function analyzeGame(
 
   return {
     analysis: {
+      version: ANALYSIS_VERSION,
       gameUrl: game.url,
       engine: engine.name ?? 'Stockfish',
       depth,

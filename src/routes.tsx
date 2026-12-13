@@ -6,6 +6,7 @@ import { SettingsPage } from './pages/SettingsPage'
 import { Dashboard, Openings, Practice, Progress } from './pages/Placeholders'
 import { SyncPage } from './pages/SyncPage'
 import { GamesPage } from './pages/GamesPage'
+import { ReviewPage } from './pages/ReviewPage'
 
 export const routes: RouteObject[] = [
   { path: '/login', element: <Login /> },
@@ -18,6 +19,7 @@ export const routes: RouteObject[] = [
           { index: true, element: <Dashboard /> },
           { path: 'sync', element: <SyncPage /> },
           { path: 'games', element: <GamesPage /> },
+          { path: 'review', element: <ReviewPage /> },
           { path: 'openings', element: <Openings /> },
           { path: 'practice', element: <Practice /> },
           { path: 'progress', element: <Progress /> },

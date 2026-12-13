@@ -24,10 +24,10 @@ function GameRow({ game }: { game: GameRecord }) {
         {RESULT_LETTER[game.result]}
       </span>
       <div className="game-main">
-        <div className="game-title">
+        <Link className="game-title" to={`/review?game=${encodeURIComponent(game.url)}`}>
           vs {game.oppName}
           {game.oppRating !== null && <span className="muted"> ({game.oppRating})</span>}
-        </div>
+        </Link>
         <div className="muted small">{game.openingName ?? game.eco ?? 'Unknown opening'}</div>
         {game.analyzedAt && (
           <div className="small">

@@ -6,7 +6,8 @@ into practice.
 
 - Stack: React + Vite + TypeScript, Supabase (database and login), Cloudflare Pages (hosting).
 - Cost: $0, on free plans.
-- Status: phase 3 of 7 (game import and engine analysis done; game review next).
+- Status: phase 4 of 7 (import, engine analysis and game review with explanations done;
+  openings, endgames and time management next).
 
 ## Two modes
 
@@ -26,7 +27,7 @@ Supabase implementation, so switching to cloud mode later needs no screen change
 1. Create a new project in the Supabase dashboard. Save the database password in a
    password manager; the app does not need it.
 2. Open **SQL Editor** and run each file in [`supabase/migrations`](supabase/migrations)
-   in order (`0001_init.sql`, then `0002_analysis.sql`, ...): start a new query, paste the
+   in order (`0001_init.sql`, `0002_analysis.sql`, `0003_tactics.sql`, ...): start a new query, paste the
    whole file, run it. They create the tables and lock every one of them to its owner
    (Row Level Security).
 3. Create your login: in **Authentication**, go to **Users** and add a user with your
@@ -99,6 +100,13 @@ npm run dev                  # local mode, no accounts needed
   curve on centipawns (capped at ±1000, mate counts as ±1000); a move is an inaccuracy,
   mistake or blunder when it drops the mover's win% by 5, 10 or 15 points; game accuracy
   is Lichess's weighted-plus-harmonic mean. Game phases use Lichess's Divider rule.
+- Each inaccuracy, mistake and blunder gets tags from board checks on the engine's lines
+  (`src/analysis/tactics.ts`): hung piece or bad trade, allowed or missed mate (and back-rank
+  mates), forks, pins, skewers, free material, and material won or lost over the engine's
+  line. Explanations (`src/analysis/explain.ts`) are templates filled with those facts.
+  Material is counted in the usual points: pawn 1, knight or bishop 3, rook 5, queen 9.
+- When the analysis code starts storing something new, `ANALYSIS_VERSION` goes up and the
+  Sync page offers to re-analyse older games.
 - Stockfish is GPL-3.0 (its licence ships with it as `COPYING.txt`), which is one reason
   this repository is public.
 

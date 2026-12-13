@@ -1,5 +1,5 @@
 import type { DataStore } from '../data/store'
-import { TIME_CLASSES, type GameRecord } from '../data/types'
+import { ANALYSIS_VERSION, TIME_CLASSES, type GameRecord } from '../data/types'
 import { EngineError } from '../engine/uci'
 import { analyzeGame, type PositionEvaluator } from './analyzeGame'
 
@@ -15,7 +15,8 @@ export const DEPTH_CHOICES = [
 export const DEFAULT_DEPTH = 12
 
 // The games the coach looks at: the newest `perControl` of each time class.
-// Returns those not analysed yet, newest first, and how many there are in all.
+// Returns those not analysed yet (or analysed by an older version of this
+// code), newest first, and how many there are in all.
 export async function gamesToAnalyze(
   store: DataStore,
   perControl: number,
@@ -25,7 +26,7 @@ export async function gamesToAnalyze(
   )
   const all = lists.flat()
   const pending = all
-    .filter((g) => !g.analyzedAt)
+    .filter((g) => !g.analyzedAt || (g.analysisVersion ?? 1) < ANALYSIS_VERSION)
     .sort((a, b) => b.endTime.localeCompare(a.endTime))
   return { pending, inScope: all.length }
 }

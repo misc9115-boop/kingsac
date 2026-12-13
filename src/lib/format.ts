@@ -6,3 +6,8 @@ export function formatDuration(ms: number): string {
   if (minutes < 60) return `${minutes} min`
   return `${Math.floor(minutes / 60)} h ${minutes % 60} min`
 }
+
+// "12." for White's 12th move, "12..." for Black's.
+export function moveNumber(ply: number): string {
+  return `${Math.ceil(ply / 2)}${ply % 2 === 1 ? '.' : '...'}`
+}

@@ -1,0 +1,70 @@
+import { winPercent } from '../analysis/winPercent'
+import type { Color, EngineScore, MoveLabel } from '../data/types'
+
+const WIDTH = 600
+const HEIGHT = 120
+
+export interface GraphMark {
+  ply: number
+  label: MoveLabel
+}
+
+// My win% after every half-move (top = winning for me). Click to jump.
+export function EvalGraph({
+  evals,
+  myColor,
+  current,
+  marks,
+  onSelect,
+}: {
+  evals: EngineScore[] // White's side, one per position
+  myColor: Color
+  current: number // position index
+  marks: GraphMark[]
+  onSelect: (index: number) => void
+}) {
+  if (evals.length < 2) return null
+  const mine = evals.map((e) => {
+    const w = winPercent(e)
+    return myColor === 'white' ? w : 100 - w
+  })
+  const x = (i: number) => (i / (mine.length - 1)) * WIDTH
+  const y = (w: number) => HEIGHT - (w / 100) * HEIGHT
+  const line = mine.map((w, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(w).toFixed(1)}`).join(' ')
+  const area = `${line} L${WIDTH},${HEIGHT} L0,${HEIGHT} Z`
+
+  function pick(event: React.MouseEvent<SVGSVGElement>) {
+    const box = event.currentTarget.getBoundingClientRect()
+    const ratio = (event.clientX - box.left) / box.width
+    onSelect(Math.max(0, Math.min(mine.length - 1, Math.round(ratio * (mine.length - 1)))))
+  }
+
+  return (
+    <svg
+      className="eval-graph"
+      viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+      preserveAspectRatio="none"
+      role="img"
+      aria-label={`Your winning chances through the game, now ${Math.round(mine[current] ?? 50)}%`}
+      onClick={pick}
+    >
+      <rect x="0" y="0" width={WIDTH} height={HEIGHT} className="eval-bg" />
+      <path d={area} className="eval-area" />
+      <line x1="0" x2={WIDTH} y1={HEIGHT / 2} y2={HEIGHT / 2} className="eval-mid" />
+      <path d={line} className="eval-line" vectorEffect="non-scaling-stroke" />
+      {marks
+        .filter((m) => m.label === 'mistake' || m.label === 'blunder')
+        .map((m) => (
+          <circle
+            key={m.ply}
+            cx={x(m.ply)}
+            cy={y(mine[m.ply] ?? 50)}
+            r="4"
+            className={`eval-mark mark-${m.label}`}
+            vectorEffect="non-scaling-stroke"
+          />
+        ))}
+      <line x1={x(current)} x2={x(current)} y1="0" y2={HEIGHT} className="eval-cursor" vectorEffect="non-scaling-stroke" />
+    </svg>
+  )
+}

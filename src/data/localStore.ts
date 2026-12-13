@@ -59,6 +59,10 @@ export function createLocalStore(db: LocalDb = new LocalDb()): DataStore {
       })
     },
 
+    async getGame(url) {
+      return (await db.games.get(url)) ?? null
+    },
+
     async listGames({ timeClass, limit = 100, offset = 0 } = {}) {
       const query = timeClass
         ? db.games
@@ -84,6 +88,7 @@ export function createLocalStore(db: LocalDb = new LocalDb()): DataStore {
         await db.games.update(analysis.gameUrl, {
           analyzedAt: analysis.analyzedAt,
           accuracy: analysis.accuracy,
+          analysisVersion: analysis.version ?? 1,
         })
       })
     },

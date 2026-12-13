@@ -1,6 +1,6 @@
 import { supabase } from '../lib/supabase'
 import type { DataStore } from './store'
-import type { EngineScore, GameAnalysis, GameRecord, MoveRecord, TimeClass } from './types'
+import type { EngineScore, GameAnalysis, GameRecord, MistakeFacts, MoveRecord, TacticTag, TimeClass } from './types'
 
 async function currentUserId(): Promise<string> {
   const { data } = await supabase.auth.getSession()
@@ -32,10 +32,11 @@ interface GameRow {
   move_count: number
   analyzed_at: string | null
   accuracy: number | null
+  analysis_version: number | null
 }
 
 const GAME_COLUMNS =
-  'url, time_class, time_control, end_time, rated, my_color, my_rating, opp_name, opp_rating, result, termination, eco, opening_name, pgn, move_count, analyzed_at, accuracy'
+  'url, time_class, time_control, end_time, rated, my_color, my_rating, opp_name, opp_rating, result, termination, eco, opening_name, pgn, move_count, analyzed_at, accuracy, analysis_version'
 
 interface MoveRow {
   ply: number
@@ -48,6 +49,7 @@ interface MoveRow {
   mate_after: number | null
   best_move: string | null
   best_line: string[] | null
+  reply_line: string[] | null
   win_before: number
   win_after: number
   cost: number
@@ -55,10 +57,18 @@ interface MoveRow {
   phase: MoveRecord['phase']
   clock_left_ms: number | null
   time_spent_ms: number | null
+  // One-to-one through mistakes.move_id; PostgREST may give an object or a
+  // one-element array.
+  mistakes?: MistakeRow | MistakeRow[] | null
+}
+
+interface MistakeRow {
+  tags: TacticTag[]
+  facts: MistakeFacts
 }
 
 const MOVE_COLUMNS =
-  'ply, san, uci, fen_before, eval_before_cp, eval_after_cp, mate_before, mate_after, best_move, best_line, win_before, win_after, cost, label, phase, clock_left_ms, time_spent_ms'
+  'ply, san, uci, fen_before, eval_before_cp, eval_after_cp, mate_before, mate_after, best_move, best_line, reply_line, win_before, win_after, cost, label, phase, clock_left_ms, time_spent_ms, mistakes(tags, facts)'
 
 function moveFromRow(row: MoveRow, gameUrl: string): MoveRecord {
   const score = (cp: number | null, mate: number | null): EngineScore => ({ cp, mate })
@@ -72,6 +82,7 @@ function moveFromRow(row: MoveRow, gameUrl: string): MoveRecord {
     evalAfter: score(row.eval_after_cp, row.mate_after),
     bestMove: row.best_move,
     bestLine: row.best_line ?? [],
+    replyLine: row.reply_line ?? [],
     winBefore: row.win_before,
     winAfter: row.win_after,
     cost: row.cost,
@@ -79,7 +90,13 @@ function moveFromRow(row: MoveRow, gameUrl: string): MoveRecord {
     phase: row.phase,
     clockLeftMs: row.clock_left_ms,
     timeSpentMs: row.time_spent_ms,
+    ...mistakeFields(row.mistakes),
   }
+}
+
+function mistakeFields(m: MoveRow['mistakes']): Pick<MoveRecord, 'tags' | 'facts'> {
+  const row = Array.isArray(m) ? m[0] : m
+  return row ? { tags: row.tags, facts: row.facts } : {}
 }
 
 function moveToRow(move: MoveRecord, gameId: string, userId: string) {
@@ -96,6 +113,7 @@ function moveToRow(move: MoveRecord, gameId: string, userId: string) {
     mate_after: move.evalAfter.mate,
     best_move: move.bestMove,
     best_line: move.bestLine,
+    reply_line: move.replyLine ?? null,
     win_before: move.winBefore,
     win_after: move.winAfter,
     cost: move.cost,
@@ -130,6 +148,7 @@ function fromRow(row: GameRow): GameRecord {
     moveCount: row.move_count,
     analyzedAt: row.analyzed_at,
     accuracy: row.accuracy,
+    analysisVersion: row.analysis_version ?? undefined,
   }
 }
 
@@ -194,6 +213,11 @@ export const supabaseStore: DataStore = {
     return inserted?.length ?? 0
   },
 
+  async getGame(url) {
+    const row = check(await supabase.from('games').select(GAME_COLUMNS).eq('url', url).maybeSingle())
+    return row ? fromRow(row as GameRow) : null
+  },
+
   async listGames({ timeClass, limit = 100, offset = 0 } = {}) {
     let query = supabase.from('games').select(GAME_COLUMNS)
     if (timeClass) query = query.eq('time_class', timeClass)
@@ -220,7 +244,17 @@ export const supabaseStore: DataStore = {
     const gameId = await gameIdForUrl(analysis.gameUrl)
     check(await supabase.from('moves').delete().eq('game_id', gameId))
     if (moves.length > 0) {
-      check(await supabase.from('moves').insert(moves.map((m) => moveToRow(m, gameId, userId))))
+      const inserted = check(
+        await supabase
+          .from('moves')
+          .insert(moves.map((m) => moveToRow(m, gameId, userId)))
+          .select('id, ply'),
+      ) as { id: number; ply: number }[]
+      const idByPly = new Map(inserted.map((r) => [r.ply, r.id]))
+      const mistakes = moves
+        .filter((m) => m.tags && idByPly.has(m.ply))
+        .map((m) => ({ user_id: userId, move_id: idByPly.get(m.ply), tags: m.tags, facts: m.facts ?? {} }))
+      if (mistakes.length > 0) check(await supabase.from('mistakes').insert(mistakes))
     }
     check(
       await supabase
@@ -231,6 +265,7 @@ export const supabaseStore: DataStore = {
           depth: analysis.depth,
           accuracy: analysis.accuracy,
           evals: analysis.evals,
+          analysis_version: analysis.version ?? 1,
         })
         .eq('id', gameId),
     )
@@ -240,7 +275,7 @@ export const supabaseStore: DataStore = {
     const game = check(
       await supabase
         .from('games')
-        .select('id, analyzed_at, engine_version, depth, accuracy, evals')
+        .select('id, analyzed_at, engine_version, depth, accuracy, evals, analysis_version')
         .eq('url', gameUrl)
         .maybeSingle(),
     ) as {
@@ -250,12 +285,14 @@ export const supabaseStore: DataStore = {
       depth: number | null
       accuracy: number | null
       evals: EngineScore[] | null
+      analysis_version: number | null
     } | null
     if (!game?.analyzed_at) return null
     const rows = check(
       await supabase.from('moves').select(MOVE_COLUMNS).eq('game_id', game.id).order('ply'),
     ) as MoveRow[]
     const analysis: GameAnalysis = {
+      version: game.analysis_version ?? 1,
       gameUrl,
       engine: game.engine_version ?? 'Stockfish',
       depth: game.depth ?? 0,

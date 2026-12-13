@@ -17,6 +17,7 @@ export function fakeStore(overrides: Partial<DataStore>): DataStore {
     getSettings: missing('getSettings'),
     saveSettings: missing('saveSettings'),
     addGames: missing('addGames'),
+    getGame: missing('getGame'),
     listGames: missing('listGames'),
     countGames: missing('countGames'),
     saveAnalysis: missing('saveAnalysis'),
